@@ -33,7 +33,7 @@ func (a UpdateTagArgs) hasFieldFlags() bool {
 	return a.NewName != "" || a.HasDescription
 }
 
-func (a UpdateTagArgs) toUpdateConfig() (services.UpdateTagConfig, error) {
+func (a UpdateTagArgs) toUpdateConfig() services.UpdateTagConfig {
 	input := services.UpdateTagConfig{}
 	if a.NewName != "" {
 		input.NewName = &a.NewName
@@ -41,7 +41,7 @@ func (a UpdateTagArgs) toUpdateConfig() (services.UpdateTagConfig, error) {
 	if a.HasDescription {
 		input.Description = &a.Description
 	}
-	return input, nil
+	return input
 }
 
 type ListTagArgs struct {
@@ -149,10 +149,7 @@ func RunUpdateTag(args UpdateTagArgs) error {
 			return nil
 		}
 	} else {
-		input, err = args.toUpdateConfig()
-		if err != nil {
-			return err
-		}
+		input = args.toUpdateConfig()
 	}
 
 	tag, err := tagService.UpdateTag(args.CurrentName, input)
