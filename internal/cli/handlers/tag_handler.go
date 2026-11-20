@@ -1,8 +1,10 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
 
+	"github.com/PhantomLambSoft/CmdBox/internal/cli/ui"
 	"github.com/PhantomLambSoft/CmdBox/internal/cli/ui/presenters"
 	"github.com/PhantomLambSoft/CmdBox/internal/container"
 	"github.com/PhantomLambSoft/CmdBox/internal/services"
@@ -24,6 +26,22 @@ type UpdateTagArgs struct {
 	SetPairs       string
 	EditMode       bool
 	EditFields     string
+	External       bool
+}
+
+func (a UpdateTagArgs) hasFieldFlags() bool {
+	return a.NewName != "" || a.HasDescription
+}
+
+func (a UpdateTagArgs) toUpdateConfig() (services.UpdateTagConfig, error) {
+	input := services.UpdateTagConfig{}
+	if a.NewName != "" {
+		input.NewName = &a.NewName
+	}
+	if a.HasDescription {
+		input.Description = &a.Description
+	}
+	return input, nil
 }
 
 type ListTagArgs struct {
@@ -113,11 +131,28 @@ func RunUpdateTag(args UpdateTagArgs) error {
 	}
 
 	input := services.UpdateTagConfig{}
-	if args.NewName != "" {
-		input.NewName = &args.NewName
-	}
-	if args.Description != "" {
-		input.Description = &args.Description
+	if args.EditMode || !args.hasFieldFlags() {
+		if !isTerminal() {
+			return errors.New("nothing to update: pass field flags, or run in a terminal to edit interactively")
+		}
+		var changed bool
+		input, changed, err = editTagInteractive(tagService, args, console.Palette())
+		if errors.Is(err, ui.ErrEditCanceled) {
+			console.Muted("Edit canceled, no changes made.")
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if !changed {
+			console.Muted("No changes made.")
+			return nil
+		}
+	} else {
+		input, err = args.toUpdateConfig()
+		if err != nil {
+			return err
+		}
 	}
 
 	tag, err := tagService.UpdateTag(args.CurrentName, input)

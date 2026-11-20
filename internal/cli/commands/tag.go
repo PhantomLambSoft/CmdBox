@@ -81,8 +81,9 @@ func init() {
 	tagUpdateCmd.Flags().String("description", "", "New description")
 	tagUpdateCmd.Flags().String("name", "", "New name (rename)")
 	tagUpdateCmd.Flags().String("set", "", "Comma-separated key=value pairs")
-	tagUpdateCmd.Flags().BoolP("edit", "e", false, "Interactively edit current fields")
+	tagUpdateCmd.Flags().BoolP("edit", "", false, "Interactively edit current fields")
 	tagUpdateCmd.Flags().String("edit-fields", "", "Restrict --edit to these fields")
+	tagUpdateCmd.Flags().BoolP("external", "e", false, "Edit tag in default text editor")
 
 	tagListCmd.Flags().String("order", "", "Field to order by")
 	tagListCmd.Flags().StringSlice("field", nil, "Fields to display (repeatable)")
@@ -157,6 +158,7 @@ func runTagUpdate(cmd *cobra.Command, args []string) error {
 		SetPairs:    getStringFlag(cmd, "set"),
 		EditMode:    editMode,
 		EditFields:  editFields,
+		External:    getBoolFlag(cmd, "external"),
 	}
 
 	if cmd.Flags().Changed("description") {
