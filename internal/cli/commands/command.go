@@ -113,8 +113,9 @@ func init() {
 	cmdUpdateCmd.Flags().Int("timeout", 0, "New timeout")
 	cmdUpdateCmd.Flags().Bool("clear-timeout", false, "Clear the stored timeout")
 	cmdUpdateCmd.Flags().String("set", "", "Comma-separated key=value pairs")
-	cmdUpdateCmd.Flags().BoolP("edit", "e", false, "Interactively edit current fields")
+	cmdUpdateCmd.Flags().BoolP("edit", "", false, "Interactively edit current fields")
 	cmdUpdateCmd.Flags().String("edit-fields", "", "Restrict --edit to these fields")
+	cmdUpdateCmd.Flags().BoolP("external", "e", false, "Edit command in default text editor")
 	cmdUpdateCmd.Flags().StringP("profile", "p", "", "Profile to look in")
 
 	cmdUpdateCmd.MarkFlagsMutuallyExclusive("cwd", "clear-cwd")
@@ -223,6 +224,7 @@ func runCmdUpdate(cmd *cobra.Command, args []string) error {
 		EditFields:   editFields,
 		SetPairs:     getStringFlag(cmd, "set"),
 		Profile:      getProfile(cmd),
+		External:     getBoolFlag(cmd, "external"),
 	}
 
 	if cmd.Flags().Changed("template") {

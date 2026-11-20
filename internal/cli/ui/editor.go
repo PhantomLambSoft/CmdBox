@@ -15,6 +15,19 @@ import (
 
 var ErrEditCanceled = errors.New("edit canceled")
 
+type EditFunc func(current string) (string, error)
+
+func SelectEditor(external bool, title string, palette Palette) EditFunc {
+	if external {
+		return func(current string) (string, error) {
+			return EditTextExternal(current, ".toml")
+		}
+	}
+	return func(current string) (string, error) {
+		return EditTextFullscreen(current, title, palette)
+	}
+}
+
 type editor struct {
 	ta       textarea.Model
 	palette  Palette

@@ -1,9 +1,11 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/PhantomLambSoft/CmdBox/internal/cli/ui"
 	"github.com/PhantomLambSoft/CmdBox/internal/cli/ui/presenters"
 	"github.com/PhantomLambSoft/CmdBox/internal/container"
 	"github.com/PhantomLambSoft/CmdBox/internal/services"
@@ -48,6 +50,49 @@ type UpdateCmdArgs struct {
 	EditMode       bool
 	EditFields     string
 	Profile        string
+	External       bool
+}
+
+func (a UpdateCmdArgs) hasFieldFlags() bool {
+	return a.NewAlias != "" || a.HasTemplate || a.HasDescription ||
+		a.HasCwd || a.ClearCwd || a.HasShell || a.ClearShell ||
+		a.HasEnv || a.ClearEnv || a.HasTimeout || a.ClearTimeout ||
+		a.SetPairs != ""
+}
+
+func (a UpdateCmdArgs) toUpdateConfig() (services.UpdateCommandConfig, error) {
+	input := services.UpdateCommandConfig{
+		ClearCwd:     a.ClearCwd,
+		ClearShell:   a.ClearShell,
+		ClearEnv:     a.ClearEnv,
+		ClearTimeout: a.ClearTimeout,
+	}
+	if a.NewAlias != "" {
+		input.NewAlias = &a.NewAlias
+	}
+	if a.HasTemplate {
+		input.Template = &a.Template
+	}
+	if a.HasDescription {
+		input.Description = &a.Description
+	}
+	if a.HasCwd {
+		input.Cwd = &a.Cwd
+	}
+	if a.HasShell {
+		input.Shell = &a.Shell
+	}
+	if a.HasTimeout {
+		input.Timeout = &a.Timeout
+	}
+	if a.HasEnv {
+		env, err := parseEnvPairs(a.Env)
+		if err != nil {
+			return services.UpdateCommandConfig{}, err
+		}
+		input.Env = env
+	}
+	return input, nil
 }
 
 type ListCmdArgs struct {
@@ -171,36 +216,29 @@ func RunUpdateCmd(args UpdateCmdArgs) error {
 		return fmt.Errorf("getting console: %w", err)
 	}
 
-	input := services.UpdateCommandConfig{
-		ClearCwd:     args.ClearCwd,
-		ClearShell:   args.ClearShell,
-		ClearEnv:     args.ClearEnv,
-		ClearTimeout: args.ClearTimeout,
-	}
-	if args.NewAlias != "" {
-		input.NewAlias = &args.NewAlias
-	}
-	if args.HasTemplate {
-		input.Template = &args.Template
-	}
-	if args.HasDescription {
-		input.Description = &args.Description
-	}
-	if args.HasCwd {
-		input.Cwd = &args.Cwd
-	}
-	if args.HasShell {
-		input.Shell = &args.Shell
-	}
-	if args.HasTimeout {
-		input.Timeout = &args.Timeout
-	}
-	if args.HasEnv {
-		env, err := parseEnvPairs(args.Env)
+	var input services.UpdateCommandConfig
+	if args.EditMode || !args.hasFieldFlags() {
+		if !isTerminal() {
+			return errors.New("nothing to update: pass field flags, or run in a terminal to edit interactively")
+		}
+		var changed bool
+		input, changed, err = editCommandInteractive(commandService, args, console.Palette())
+		if errors.Is(err, ui.ErrEditCanceled) {
+			console.Muted("Edit canceled, no changes made.")
+			return nil
+		}
 		if err != nil {
 			return err
 		}
-		input.Env = env
+		if !changed {
+			console.Muted("No changes made.")
+			return nil
+		}
+	} else {
+		input, err = args.toUpdateConfig()
+		if err != nil {
+			return err
+		}
 	}
 
 	cmd, err := commandService.UpdateCommand(args.CurrentAlias, stringOrNil(args.Profile), input)
