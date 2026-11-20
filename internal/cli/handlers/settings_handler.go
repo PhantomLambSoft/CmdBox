@@ -94,14 +94,7 @@ func RunEditSettings(external bool) error {
 		return fmt.Errorf("getting console: %w", err)
 	}
 
-	editFn := func(current string) (string, error) {
-		return ui.EditTextFullscreen(current, "Edit settings", console.Palette())
-	}
-	if external {
-		editFn = func(current string) (string, error) {
-			return ui.EditTextExternal(current, ".toml")
-		}
-	}
+	editFn := ui.SelectEditor(external, "Edit Settings", console.Palette())
 
 	_, err = settingsService.Edit(editFn)
 	if err != nil {
