@@ -1,9 +1,11 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/PhantomLambSoft/CmdBox/internal/cli/ui"
 	"github.com/PhantomLambSoft/CmdBox/internal/cli/ui/presenters"
 	"github.com/PhantomLambSoft/CmdBox/internal/container"
 	"github.com/PhantomLambSoft/CmdBox/internal/services"
@@ -26,6 +28,22 @@ type UpdateVarArgs struct {
 	EditMode    bool
 	EditFields  string
 	Profile     string
+	External    bool
+}
+
+func (a UpdateVarArgs) hasFieldFlags() bool {
+	return a.NewName != "" || a.HasValue
+}
+
+func (a UpdateVarArgs) toUpdateConfig() services.UpdateVariableConfig {
+	input := services.UpdateVariableConfig{}
+	if a.NewName != "" {
+		input.NewName = &a.NewName
+	}
+	if a.HasValue {
+		input.Value = &a.NewValue
+	}
+	return input
 }
 
 type ListVarArgs struct {
@@ -94,12 +112,26 @@ func RunUpdateVar(args UpdateVarArgs) error {
 		return fmt.Errorf("getting console: %w", err)
 	}
 
-	input := services.UpdateVariableConfig{}
-	if args.NewName != "" {
-		input.NewName = &args.NewName
-	}
-	if args.NewValue != "" {
-		input.Value = &args.NewValue
+	var input = services.UpdateVariableConfig{}
+	if args.EditMode || !args.hasFieldFlags() {
+		if !isTerminal() {
+			return fmt.Errorf("nothing to update: pass field flags, or run in a terminal to edit interactively")
+		}
+		var changed bool
+		input, changed, err = editVariableInteractive(variableService, args, console.Palette())
+		if errors.Is(err, ui.ErrEditCanceled) {
+			console.Muted("Edit canceled, no changes made.")
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if !changed {
+			console.Muted("No changes made.")
+			return nil
+		}
+	} else {
+		input = args.toUpdateConfig()
 	}
 
 	variable, err := variableService.UpdateVariable(args.CurrentName, stringOrNil(args.Profile), input)

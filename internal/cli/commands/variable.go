@@ -94,8 +94,9 @@ func init() {
 	varUpdateCmd.Flags().String("value", "", "New value")
 	varUpdateCmd.Flags().String("name", "", "New name (rename)")
 	varUpdateCmd.Flags().String("set", "", "Comma-separated key=value pairs")
-	varUpdateCmd.Flags().BoolP("edit", "e", false, "Interactively edit current fields")
+	varUpdateCmd.Flags().BoolP("edit", "", false, "Interactively edit current fields")
 	varUpdateCmd.Flags().String("edit-fields", "", "Restrict --edit to these fields")
+	varUpdateCmd.Flags().BoolP("external", "e", false, "Edit variable in default text editor")
 	varUpdateCmd.Flags().StringP("profile", "p", "", "Profile to look in")
 
 	varListCmd.Flags().StringSlice("tag", nil, "Filter by tag (repeatable)")
@@ -165,6 +166,7 @@ func runVarUpdate(cmd *cobra.Command, args []string) error {
 		EditFields:  editFields,
 		NewName:     newName,
 		Profile:     profile,
+		External:    getBoolFlag(cmd, "external"),
 	}
 	if cmd.Flags().Changed("value") {
 		raw.NewValue, _ = cmd.Flags().GetString("value")
