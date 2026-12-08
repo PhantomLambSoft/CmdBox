@@ -130,8 +130,6 @@ func RunUpdateProfile(args UpdateProfileArgs) error {
 			return nil
 		}
 	} else {
-		fmt.Printf("Edit mode: %t\n", args.EditMode)
-		fmt.Printf("Has field flags: %t\n", args.hasFieldFlags())
 		input = args.toUpdateConfig()
 	}
 
