@@ -110,7 +110,8 @@ func TestCmdUpdateCmd_Flags(t *testing.T) {
 	assertFlag(t, f, "timeout", "", "int", "0")
 	assertFlag(t, f, "clear-timeout", "", "bool", "false")
 	assertFlag(t, f, "set", "", "string", "")
-	assertFlag(t, f, "edit", "e", "bool", "false")
+	assertFlag(t, f, "edit", "", "bool", "false")
+	assertFlag(t, f, "external", "e", "bool", "false")
 	assertFlag(t, f, "edit-fields", "", "string", "")
 	assertFlag(t, f, "profile", "p", "string", "")
 }
@@ -474,4 +475,36 @@ func TestCmdTagAndUntag_UseDistinctHandlerFunctions(t *testing.T) {
 		functionName(cmdUntagCmd.RunE),
 		"cmdTagCmd and cmdUntagCmd must not be wired to the same RunE function",
 	)
+}
+
+func TestRunCmdUpdate_ExternalFlagForwarded(t *testing.T) {
+	for _, set := range []bool{false, true} {
+		var got handlers.UpdateCmdArgs
+		stubHandlerCall(t, &callRunUpdateCmd, func(args handlers.UpdateCmdArgs) error {
+			got = args
+			return nil
+		})
+
+		cmd := freshCmdWithFlagsOf(cmdUpdateCmd)
+		if set {
+			require.NoError(t, cmd.ParseFlags([]string{"-e"}))
+		}
+		require.NoError(t, runCmdUpdate(cmd, []string{"myalias"}))
+		assert.Equal(t, set, got.External, "-e set=%v", set)
+		assert.False(t, got.EditMode, "-e should not imply --edit")
+	}
+}
+
+func TestRunCmdUpdate_EditFlagHasNoShorthand(t *testing.T) {
+	var got handlers.UpdateCmdArgs
+	stubHandlerCall(t, &callRunUpdateCmd, func(args handlers.UpdateCmdArgs) error {
+		got = args
+		return nil
+	})
+
+	cmd := freshCmdWithFlagsOf(cmdUpdateCmd)
+	require.NoError(t, cmd.ParseFlags([]string{"--edit", "--external"}))
+	require.NoError(t, runCmdUpdate(cmd, []string{"myalias"}))
+	assert.True(t, got.EditMode)
+	assert.True(t, got.External)
 }

@@ -76,7 +76,8 @@ func TestTagUpdateCmd_Flags(t *testing.T) {
 	assertFlag(t, f, "description", "", "string", "")
 	assertFlag(t, f, "name", "", "string", "")
 	assertFlag(t, f, "set", "", "string", "")
-	assertFlag(t, f, "edit", "e", "bool", "false")
+	assertFlag(t, f, "edit", "", "bool", "false")
+	assertFlag(t, f, "external", "e", "bool", "false")
 	assertFlag(t, f, "edit-fields", "", "string", "")
 }
 
@@ -330,4 +331,36 @@ func TestRunTagDelete_ForwardsName(t *testing.T) {
 	cmd := freshCmdWithFlagsOf(tagDeleteCmd)
 	assert.NoError(t, runTagDelete(cmd, []string{"name"}))
 	assert.Equal(t, handlers.DeleteTagArgs{Name: "name"}, got)
+}
+
+func TestRunTagUpdate_ExternalFlagForwarded(t *testing.T) {
+	for _, set := range []bool{false, true} {
+		var got handlers.UpdateTagArgs
+		stubHandlerCall(t, &callRunUpdateTag, func(args handlers.UpdateTagArgs) error {
+			got = args
+			return nil
+		})
+
+		cmd := freshCmdWithFlagsOf(tagUpdateCmd)
+		if set {
+			require.NoError(t, cmd.ParseFlags([]string{"-e"}))
+		}
+		require.NoError(t, runTagUpdate(cmd, []string{"name"}))
+		assert.Equal(t, set, got.External, "-e set=%v", set)
+		assert.False(t, got.EditMode, "-e should not imply --edit")
+	}
+}
+
+func TestRunTagUpdate_EditFlagHasNoShorthand(t *testing.T) {
+	var got handlers.UpdateTagArgs
+	stubHandlerCall(t, &callRunUpdateTag, func(args handlers.UpdateTagArgs) error {
+		got = args
+		return nil
+	})
+
+	cmd := freshCmdWithFlagsOf(tagUpdateCmd)
+	require.NoError(t, cmd.ParseFlags([]string{"--edit", "--external"}))
+	require.NoError(t, runTagUpdate(cmd, []string{"name"}))
+	assert.True(t, got.EditMode)
+	assert.True(t, got.External)
 }

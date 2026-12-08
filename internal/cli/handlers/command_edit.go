@@ -59,6 +59,11 @@ func editableToCommand(original, edited editableCommand) (services.UpdateCommand
 		cfg.Template = &t
 	}
 
+	description := strings.TrimSpace(edited.Description)
+	if description != original.Description {
+		cfg.Description = &description
+	}
+
 	if edited.Timeout < 0 {
 		return cfg, errors.New("timeout cannot be negative")
 	}
@@ -102,7 +107,7 @@ func editCommandInteractive(
 		return services.UpdateCommandConfig{}, false, err
 	}
 
-	edit := ui.SelectEditor(args.External, "Edit Command: "+cmd.Alias, palette)
+	edit := selectEditor(args.External, "Edit Command: "+cmd.Alias, palette)
 	validate := func(e editableCommand) error {
 		_, err := editableToCommand(original, e)
 		return err

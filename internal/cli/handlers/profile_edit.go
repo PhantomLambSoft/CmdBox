@@ -50,7 +50,7 @@ func editProfileInteractive(
 	}
 
 	original := profileToEditable(*profile)
-	edit := ui.SelectEditor(args.External, "Edit Profile: "+args.CurrentName, palette)
+	edit := selectEditor(args.External, "Edit Profile: "+args.CurrentName, palette)
 	validate := func(e editableProfile) error {
 		_, err := editableToProfile(original, e)
 		return err
@@ -66,7 +66,7 @@ func editProfileInteractive(
 		return services.UpdateProfileConfig{}, false, err
 	}
 
-	if reflect.DeepEqual(cfg, services.UpdateVariableConfig{}) {
+	if reflect.DeepEqual(cfg, services.UpdateProfileConfig{}) {
 		return services.UpdateProfileConfig{}, false, nil
 	}
 

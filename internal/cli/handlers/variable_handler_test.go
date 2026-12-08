@@ -346,23 +346,26 @@ func TestRunUpdateVar_ValueOnly(t *testing.T) {
 	assert.Equal(t, "newvalue", *in.Value)
 }
 
-func TestRunUpdateVar_NoChanges(t *testing.T) {
+func TestRunUpdateVar_NoFlags_NotTerminal_Errors(t *testing.T) {
+	// With no field flags the handler wants to open an editor; without a terminal it must refuse
+	// rather than block, and must not touch the service.
 	fake := &fakeVariableService{updateVar: &models.Variable{Name: "oldname"}}
 	withFakeVariableContainer(t, fake, nil)
+	withTerminal(t, false)
+	editor := withScriptedEditor(t)
 
-	captureStdout(t, func() {
-		require.NoError(t, RunUpdateVar(UpdateVarArgs{CurrentName: "oldname"}))
-	})
-
-	assert.Nil(t, fake.updateInput.NewName)
-	assert.Nil(t, fake.updateInput.Value)
+	err := RunUpdateVar(UpdateVarArgs{CurrentName: "oldname"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "nothing to update")
+	assert.Empty(t, fake.updateName, "service should not be called")
+	assert.Zero(t, editor.selected, "editor should not be selected without a terminal")
 }
 
 func TestRunUpdateVar_ServiceError(t *testing.T) {
 	fake := &fakeVariableService{updateErr: errors.New("name taken")}
 	withFakeVariableContainer(t, fake, nil)
 
-	err := RunUpdateVar(UpdateVarArgs{CurrentName: "oldname"})
+	err := RunUpdateVar(UpdateVarArgs{CurrentName: "oldname", NewName: "newname"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "updating variable")
 	assert.Contains(t, err.Error(), "name taken")

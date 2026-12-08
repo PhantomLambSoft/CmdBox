@@ -106,7 +106,8 @@ func TestProfileUpdateCmd_Flags(t *testing.T) {
 	assertFlag(t, f, "description", "", "string", "")
 	assertFlag(t, f, "name", "", "string", "")
 	assertFlag(t, f, "set", "", "string", "")
-	assertFlag(t, f, "edit", "e", "bool", "false")
+	assertFlag(t, f, "edit", "", "bool", "false")
+	assertFlag(t, f, "external", "e", "bool", "false")
 	assertFlag(t, f, "edit-fields", "", "string", "")
 }
 
@@ -333,4 +334,36 @@ func TestSwitchArgsFromFlags(t *testing.T) {
 	assert.False(t, got.Cmd)
 	assert.True(t, got.Var)
 	assert.False(t, got.Settings)
+}
+
+func TestRunProfileUpdate_ExternalFlagForwarded(t *testing.T) {
+	for _, set := range []bool{false, true} {
+		var got handlers.UpdateProfileArgs
+		stubHandlerCall(t, &callRunUpdateProfile, func(args handlers.UpdateProfileArgs) error {
+			got = args
+			return nil
+		})
+
+		cmd := freshCmdWithFlagsOf(profileUpdateCmd)
+		if set {
+			require.NoError(t, cmd.ParseFlags([]string{"-e"}))
+		}
+		require.NoError(t, runProfileUpdate(cmd, []string{"myprofile"}))
+		assert.Equal(t, set, got.External, "-e set=%v", set)
+		assert.False(t, got.EditMode, "-e should not imply --edit")
+	}
+}
+
+func TestRunProfileUpdate_EditFlagHasNoShorthand(t *testing.T) {
+	var got handlers.UpdateProfileArgs
+	stubHandlerCall(t, &callRunUpdateProfile, func(args handlers.UpdateProfileArgs) error {
+		got = args
+		return nil
+	})
+
+	cmd := freshCmdWithFlagsOf(profileUpdateCmd)
+	require.NoError(t, cmd.ParseFlags([]string{"--edit", "--external"}))
+	require.NoError(t, runProfileUpdate(cmd, []string{"myprofile"}))
+	assert.True(t, got.EditMode)
+	assert.True(t, got.External)
 }

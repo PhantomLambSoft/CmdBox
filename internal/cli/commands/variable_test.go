@@ -90,7 +90,8 @@ func TestVarUpdateCmd_Flags(t *testing.T) {
 	assertFlag(t, f, "value", "", "string", "")
 	assertFlag(t, f, "name", "", "string", "")
 	assertFlag(t, f, "set", "", "string", "")
-	assertFlag(t, f, "edit", "e", "bool", "false")
+	assertFlag(t, f, "edit", "", "bool", "false")
+	assertFlag(t, f, "external", "e", "bool", "false")
 	assertFlag(t, f, "edit-fields", "", "string", "")
 	assertFlag(t, f, "profile", "p", "string", "")
 }
@@ -286,4 +287,36 @@ func TestVarAttachAndDetachTag_UseDistinctHandlerFunctions(t *testing.T) {
 		functionName(varAttachTagCmd.RunE),
 		functionName(varDetachTagCmd.RunE),
 	)
+}
+
+func TestRunVarUpdate_ExternalFlagForwarded(t *testing.T) {
+	for _, set := range []bool{false, true} {
+		var got handlers.UpdateVarArgs
+		stubHandlerCall(t, &callRunUpdateVar, func(args handlers.UpdateVarArgs) error {
+			got = args
+			return nil
+		})
+
+		cmd := freshCmdWithFlagsOf(varUpdateCmd)
+		if set {
+			require.NoError(t, cmd.ParseFlags([]string{"-e"}))
+		}
+		require.NoError(t, runVarUpdate(cmd, []string{"name"}))
+		assert.Equal(t, set, got.External, "-e set=%v", set)
+		assert.False(t, got.EditMode, "-e should not imply --edit")
+	}
+}
+
+func TestRunVarUpdate_EditFlagHasNoShorthand(t *testing.T) {
+	var got handlers.UpdateVarArgs
+	stubHandlerCall(t, &callRunUpdateVar, func(args handlers.UpdateVarArgs) error {
+		got = args
+		return nil
+	})
+
+	cmd := freshCmdWithFlagsOf(varUpdateCmd)
+	require.NoError(t, cmd.ParseFlags([]string{"--edit", "--external"}))
+	require.NoError(t, runVarUpdate(cmd, []string{"name"}))
+	assert.True(t, got.EditMode)
+	assert.True(t, got.External)
 }

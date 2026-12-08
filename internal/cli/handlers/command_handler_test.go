@@ -629,7 +629,7 @@ func TestRunUpdateCmd_ServiceError(t *testing.T) {
 	fake := &fakeCommandService{updateErr: errors.New("alias taken")}
 	withFakeContainer(t, fake, nil)
 
-	err := RunUpdateCmd(UpdateCmdArgs{CurrentAlias: "old"})
+	err := RunUpdateCmd(UpdateCmdArgs{CurrentAlias: "old", NewAlias: "new"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "updating command")
 	assert.Contains(t, err.Error(), "alias taken")

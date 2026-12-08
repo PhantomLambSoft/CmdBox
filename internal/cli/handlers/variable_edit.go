@@ -53,7 +53,7 @@ func editVariableInteractive(
 	}
 
 	original := variableToEditable(*variable)
-	edit := ui.SelectEditor(args.External, "Edit Variable: "+args.CurrentName, palette)
+	edit := selectEditor(args.External, "Edit Variable: "+args.CurrentName, palette)
 	validate := func(e editableVariable) error {
 		_, err := editableToVariable(original, e)
 		return err

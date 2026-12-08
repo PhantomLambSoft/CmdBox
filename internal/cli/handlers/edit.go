@@ -14,6 +14,10 @@ const (
 	editErrorPrefix = "# ERROR: "
 )
 
+// selectEditor picks the in-terminal or external editor. It is a variable so tests can substitute a scripted editor
+// instead of opening a real one.
+var selectEditor = ui.SelectEditor
+
 func editAsTOML[T any](current T, edit ui.EditFunc, validate func(T) error) (T, bool, error) {
 	var zero T
 

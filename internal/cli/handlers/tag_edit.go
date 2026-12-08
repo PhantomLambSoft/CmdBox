@@ -52,7 +52,7 @@ func editTagInteractive(
 	}
 
 	original := tagToEditable(*tag)
-	edit := ui.SelectEditor(args.External, "Edit Tag: "+tag.Name, palette)
+	edit := selectEditor(args.External, "Edit Tag: "+tag.Name, palette)
 	validate := func(e editableTag) error {
 		_, err := editableToTag(original, e)
 		return err

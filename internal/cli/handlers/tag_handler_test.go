@@ -402,23 +402,26 @@ func TestRunUpdateTag_RenameOnly(t *testing.T) {
 	assert.Nil(t, in.Description)
 }
 
-func TestRunUpdateTag_NoChanges(t *testing.T) {
+func TestRunUpdateTag_NoFlags_NotTerminal_Errors(t *testing.T) {
+	// With no field flags the handler wants to open an editor; without a terminal it must refuse
+	// rather than block, and must not touch the service.
 	fake := &fakeTagService{updateTag: &models.Tag{Name: "oldname"}}
 	withFakeTagContainer(t, fake, nil)
+	withTerminal(t, false)
+	editor := withScriptedEditor(t)
 
-	captureStdout(t, func() {
-		require.NoError(t, RunUpdateTag(UpdateTagArgs{CurrentName: "oldname"}))
-	})
-
-	assert.Nil(t, fake.updateInput.NewName)
-	assert.Nil(t, fake.updateInput.Description)
+	err := RunUpdateTag(UpdateTagArgs{CurrentName: "oldname"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "nothing to update")
+	assert.Empty(t, fake.updateName, "service should not be called")
+	assert.Zero(t, editor.selected, "editor should not be selected without a terminal")
 }
 
 func TestRunUpdateTag_ServiceError(t *testing.T) {
 	fake := &fakeTagService{updateErr: errors.New("name taken")}
 	withFakeTagContainer(t, fake, nil)
 
-	err := RunUpdateTag(UpdateTagArgs{CurrentName: "oldname"})
+	err := RunUpdateTag(UpdateTagArgs{CurrentName: "oldname", NewName: "newname"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "updating tag")
 	assert.Contains(t, err.Error(), "name taken")
