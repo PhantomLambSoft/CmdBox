@@ -1,8 +1,10 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
 
+	"github.com/PhantomLambSoft/CmdBox/internal/cli/ui"
 	"github.com/PhantomLambSoft/CmdBox/internal/cli/ui/presenters"
 	"github.com/PhantomLambSoft/CmdBox/internal/container"
 	"github.com/PhantomLambSoft/CmdBox/internal/models"
@@ -24,6 +26,22 @@ type UpdateProfileArgs struct {
 	SetPairs       string
 	EditMode       bool
 	EditFields     string
+	External       bool
+}
+
+func (a UpdateProfileArgs) hasFieldFlags() bool {
+	return a.NewName != "" || a.HasDescription
+}
+
+func (a UpdateProfileArgs) toUpdateConfig() services.UpdateProfileConfig {
+	input := services.UpdateProfileConfig{}
+	if a.NewName != "" {
+		input.NewName = &a.NewName
+	}
+	if a.HasDescription {
+		input.Description = &a.Description
+	}
+	return input
 }
 
 type ListProfileArgs struct {
@@ -94,12 +112,27 @@ func RunUpdateProfile(args UpdateProfileArgs) error {
 	}
 
 	input := services.UpdateProfileConfig{}
-
-	if args.NewName != "" {
-		input.NewName = &args.NewName
-	}
-	if args.HasDescription {
-		input.Description = &args.Description
+	if args.EditMode || !args.hasFieldFlags() {
+		if !isTerminal() {
+			return fmt.Errorf("nothing to update: pass field flags or run in terminal to edit interactively")
+		}
+		var changed bool
+		input, changed, err = editProfileInteractive(profileService, args, console.Palette())
+		if errors.Is(err, ui.ErrEditCanceled) {
+			console.Muted("Edit canceled, no changes made.")
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if !changed {
+			console.Muted("No changes made.")
+			return nil
+		}
+	} else {
+		fmt.Printf("Edit mode: %t\n", args.EditMode)
+		fmt.Printf("Has field flags: %t\n", args.hasFieldFlags())
+		input = args.toUpdateConfig()
 	}
 
 	profile, err := profileService.UpdateProfile(args.CurrentName, input)

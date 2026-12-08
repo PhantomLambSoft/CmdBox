@@ -107,8 +107,9 @@ func init() {
 	profileUpdateCmd.Flags().String("description", "", "New description")
 	profileUpdateCmd.Flags().String("name", "", "New name (rename)")
 	profileUpdateCmd.Flags().String("set", "", "Comma-separated key=value pairs")
-	profileUpdateCmd.Flags().BoolP("edit", "e", false, "Interactively edit current fields")
+	profileUpdateCmd.Flags().BoolP("edit", "", false, "Interactively edit current fields")
 	profileUpdateCmd.Flags().String("edit-fields", "", "Restrict --edit to these fields")
+	profileUpdateCmd.Flags().BoolP("external", "e", false, "Edit profile in default text editor")
 
 	profileListCmd.Flags().String("order", "", "Field to order by")
 	profileListCmd.Flags().StringSlice("field", nil, "Fields to display (repeatable)")
@@ -179,6 +180,7 @@ func runProfileUpdate(cmd *cobra.Command, args []string) error {
 		SetPairs:    getStringFlag(cmd, "set"),
 		EditMode:    editMode,
 		EditFields:  editFields,
+		External:    getBoolFlag(cmd, "external"),
 	}
 	if cmd.Flags().Changed("description") {
 		raw.Description = getStringFlag(cmd, "description")
