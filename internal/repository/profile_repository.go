@@ -51,7 +51,7 @@ type ProfileRepository interface {
 	Search(query string, fields []string, limit int) ([]models.Profile, error)
 	Update(profile *models.Profile, input ProfileUpdateConfig) (*models.Profile, error)
 	Delete(profile *models.Profile, force bool) (ProfileDeleteResult, error)
-	RecordUse(profile models.Profile) error
+	RecordUse(profileID uint) error
 
 	GetState() (*models.ProfileState, error)
 	GetStateWithProfiles() (*models.ProfileState, error)
@@ -251,12 +251,12 @@ func (r *profileRepository) Delete(profile *models.Profile, force bool) (Profile
 
 // RecordUse updates the "last_used" timestamp for a given profile in the database. Returns an error if the update fails.
 //
-// Profile must be supplied here and nil is not accepted because it is impossible for this method to know what kind of
+// ProfileID must be supplied here and nil is not accepted because it is impossible for this method to know what kind of
 // profile (command, variable, or settings) use is being recorded. The caller must decide.
-func (r *profileRepository) RecordUse(profile models.Profile) error {
-	result := r.db.Model(&models.Profile{}).Where("id = ?", profile.ID).Update("last_used", time.Now())
+func (r *profileRepository) RecordUse(profileID uint) error {
+	result := r.db.Model(&models.Profile{}).Where("id = ?", profileID).Update("last_used", time.Now())
 	if result.Error != nil {
-		return fmt.Errorf("touching last_used for profile %s: %w", profile.Name, result.Error)
+		return fmt.Errorf("updating last_used for profile id %d: %w", profileID, result.Error)
 	}
 	if result.RowsAffected == 0 {
 		return ErrProfileNotFound

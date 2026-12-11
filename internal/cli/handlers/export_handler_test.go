@@ -54,7 +54,7 @@ func (f *fakeExportProfileRepo) Delete(profile *models.Profile, force bool) (rep
 	return repository.ProfileDeleteResult{}, nil
 }
 
-func (f *fakeExportProfileRepo) RecordUse(profile models.Profile) error { return nil }
+func (f *fakeExportProfileRepo) RecordUse(profileID uint) error { return nil }
 
 func (f *fakeExportProfileRepo) GetState() (*models.ProfileState, error) { return nil, nil }
 

@@ -118,6 +118,10 @@ func (s *runService) Run(
 		slog.Warn("failed to record command use", "alias", cmdAlias, "error", err)
 	}
 
+	if err = s.profileRepo.RecordUse(command.ProfileID); err != nil {
+		slog.Warn("failed to record profile use", "alias", cmdAlias, "error", err)
+	}
+
 	historyInput := RecordHistoryInput{
 		Alias:       cmdAlias,
 		Template:    command.Template,
@@ -131,7 +135,7 @@ func (s *runService) Run(
 		slog.Warn("failed to record history", "alias", cmdAlias, "error", err)
 	}
 
-	if err = s.recordVariableProfileUse(resolveResult); err != nil {
+	if err = s.recordVariableProfileUse(resolveResult, command.ProfileID); err != nil {
 		slog.Warn("failed to record variable profile use", "alias", cmdAlias, "error", err)
 	}
 
@@ -214,7 +218,7 @@ func (s *runService) recordHistory(input RecordHistoryInput) (*models.CommandHis
 	return history, nil
 }
 
-func (s *runService) recordVariableProfileUse(resolvedCommand resolve.Result) error {
+func (s *runService) recordVariableProfileUse(resolvedCommand resolve.Result, commandProfileID uint) error {
 	usedStoredVar := false
 	for _, step := range resolvedCommand.Trace {
 		if step.Kind == resolve.RefKindVariable && step.Source == "stored" {
@@ -230,7 +234,11 @@ func (s *runService) recordVariableProfileUse(resolvedCommand resolve.Result) er
 	if err != nil {
 		return fmt.Errorf("getting active variable profile: %w", err)
 	}
-	return s.profileRepo.RecordUse(*profile)
+	// If command and variable profile ids match, the use has already been recorded for the command
+	if profile.ID == commandProfileID {
+		return nil
+	}
+	return s.profileRepo.RecordUse(profile.ID)
 }
 
 // CollectMissingVars identifies variables inside a command template that are not provided in the supplied runtimeVars map.

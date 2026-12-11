@@ -71,7 +71,7 @@ type spyProfileRepo struct {
 	repository.ProfileRepository
 	activeVariableProfileErr error
 	recordUseErr             error
-	recordUseCalls           []models.Profile
+	recordUseCalls           []uint
 }
 
 func (s *spyProfileRepo) GetActiveVariableProfile() (*models.Profile, error) {
@@ -81,12 +81,23 @@ func (s *spyProfileRepo) GetActiveVariableProfile() (*models.Profile, error) {
 	return s.ProfileRepository.GetActiveVariableProfile()
 }
 
-func (s *spyProfileRepo) RecordUse(profile models.Profile) error {
-	s.recordUseCalls = append(s.recordUseCalls, profile)
+func (s *spyProfileRepo) RecordUse(profileID uint) error {
+	s.recordUseCalls = append(s.recordUseCalls, profileID)
 	if s.recordUseErr != nil {
 		return s.recordUseErr
 	}
-	return s.ProfileRepository.RecordUse(profile)
+	return s.ProfileRepository.RecordUse(profileID)
+}
+
+// mustGetRunServiceDefaultProfile returns the default profile seeded by setupRunServiceTest, which starts out as the
+// active command, variable, and settings profile.
+func mustGetRunServiceDefaultProfile(t *testing.T, profileRepo repository.ProfileRepository) *models.Profile {
+	t.Helper()
+	p, err := profileRepo.GetByName(repository.DefaultProfileName)
+	if err != nil {
+		t.Fatalf("get default profile: %v", err)
+	}
+	return p
 }
 
 type runServiceHarness struct {
@@ -459,9 +470,13 @@ func TestRunServiceRecordHistory(t *testing.T) {
 // --- recordVariableProfileUse ---
 
 func TestRunServiceRecordVariableProfileUse(t *testing.T) {
+	storedTrace := []resolve.TraceStep{{Kind: resolve.RefKindVariable, Key: "name", Source: "stored"}}
+
 	t.Run("no trace steps is a no-op", func(t *testing.T) {
 		h := setupRunServiceTest(t, false, false)
-		if err := h.svc.recordVariableProfileUse(resolve.Result{}); err != nil {
+		other := mustCreateRunServiceProfile(t, h.profileRepo, "other")
+
+		if err := h.svc.recordVariableProfileUse(resolve.Result{}, other.ID); err != nil {
 			t.Fatalf("recordVariableProfileUse() error = %v", err)
 		}
 		if len(h.spyProfile.recordUseCalls) != 0 {
@@ -471,9 +486,10 @@ func TestRunServiceRecordVariableProfileUse(t *testing.T) {
 
 	t.Run("runtime-sourced variable is not counted as stored use", func(t *testing.T) {
 		h := setupRunServiceTest(t, false, false)
+		other := mustCreateRunServiceProfile(t, h.profileRepo, "other")
 		trace := []resolve.TraceStep{{Kind: resolve.RefKindVariable, Key: "name", Source: "runtime"}}
 
-		if err := h.svc.recordVariableProfileUse(resolve.Result{Trace: trace}); err != nil {
+		if err := h.svc.recordVariableProfileUse(resolve.Result{Trace: trace}, other.ID); err != nil {
 			t.Fatalf("recordVariableProfileUse() error = %v", err)
 		}
 		if len(h.spyProfile.recordUseCalls) != 0 {
@@ -483,9 +499,10 @@ func TestRunServiceRecordVariableProfileUse(t *testing.T) {
 
 	t.Run("command trace steps are not counted as stored variable use", func(t *testing.T) {
 		h := setupRunServiceTest(t, false, false)
+		other := mustCreateRunServiceProfile(t, h.profileRepo, "other")
 		trace := []resolve.TraceStep{{Kind: resolve.RefKindCommand, Key: "build", Source: ""}}
 
-		if err := h.svc.recordVariableProfileUse(resolve.Result{Trace: trace}); err != nil {
+		if err := h.svc.recordVariableProfileUse(resolve.Result{Trace: trace}, other.ID); err != nil {
 			t.Fatalf("recordVariableProfileUse() error = %v", err)
 		}
 		if len(h.spyProfile.recordUseCalls) != 0 {
@@ -495,25 +512,39 @@ func TestRunServiceRecordVariableProfileUse(t *testing.T) {
 
 	t.Run("stored variable use records against the active variable profile", func(t *testing.T) {
 		h := setupRunServiceTest(t, false, false)
-		trace := []resolve.TraceStep{{Kind: resolve.RefKindVariable, Key: "name", Source: "stored"}}
+		defaultProfile := mustGetRunServiceDefaultProfile(t, h.profileRepo)
+		other := mustCreateRunServiceProfile(t, h.profileRepo, "other")
 
-		if err := h.svc.recordVariableProfileUse(resolve.Result{Trace: trace}); err != nil {
+		// The command profile differs from the active variable profile (default), so use must be recorded.
+		if err := h.svc.recordVariableProfileUse(resolve.Result{Trace: storedTrace}, other.ID); err != nil {
 			t.Fatalf("recordVariableProfileUse() error = %v", err)
 		}
 		if len(h.spyProfile.recordUseCalls) != 1 {
 			t.Fatalf("RecordUse called %d times, want 1", len(h.spyProfile.recordUseCalls))
 		}
-		if h.spyProfile.recordUseCalls[0].Name != repository.DefaultProfileName {
-			t.Fatalf("RecordUse called with %+v, want default profile", h.spyProfile.recordUseCalls[0])
+		if h.spyProfile.recordUseCalls[0] != defaultProfile.ID {
+			t.Fatalf("RecordUse called with id %d, want default profile id %d", h.spyProfile.recordUseCalls[0], defaultProfile.ID)
+		}
+	})
+
+	t.Run("skips recording when variable profile matches command profile", func(t *testing.T) {
+		h := setupRunServiceTest(t, false, false)
+		defaultProfile := mustGetRunServiceDefaultProfile(t, h.profileRepo)
+
+		if err := h.svc.recordVariableProfileUse(resolve.Result{Trace: storedTrace}, defaultProfile.ID); err != nil {
+			t.Fatalf("recordVariableProfileUse() error = %v", err)
+		}
+		if len(h.spyProfile.recordUseCalls) != 0 {
+			t.Fatalf("RecordUse called %d times, want 0 (use already recorded for the command profile)", len(h.spyProfile.recordUseCalls))
 		}
 	})
 
 	t.Run("propagates GetActiveVariableProfile errors", func(t *testing.T) {
 		h := setupRunServiceTest(t, false, false)
+		other := mustCreateRunServiceProfile(t, h.profileRepo, "other")
 		h.spyProfile.activeVariableProfileErr = errors.New("boom")
-		trace := []resolve.TraceStep{{Kind: resolve.RefKindVariable, Key: "name", Source: "stored"}}
 
-		err := h.svc.recordVariableProfileUse(resolve.Result{Trace: trace})
+		err := h.svc.recordVariableProfileUse(resolve.Result{Trace: storedTrace}, other.ID)
 		if err == nil {
 			t.Fatal("recordVariableProfileUse() error = nil, want error")
 		}
@@ -521,10 +552,10 @@ func TestRunServiceRecordVariableProfileUse(t *testing.T) {
 
 	t.Run("propagates RecordUse errors", func(t *testing.T) {
 		h := setupRunServiceTest(t, false, false)
+		other := mustCreateRunServiceProfile(t, h.profileRepo, "other")
 		h.spyProfile.recordUseErr = errors.New("boom")
-		trace := []resolve.TraceStep{{Kind: resolve.RefKindVariable, Key: "name", Source: "stored"}}
 
-		err := h.svc.recordVariableProfileUse(resolve.Result{Trace: trace})
+		err := h.svc.recordVariableProfileUse(resolve.Result{Trace: storedTrace}, other.ID)
 		if err == nil {
 			t.Fatal("recordVariableProfileUse() error = nil, want error")
 		}
@@ -700,23 +731,73 @@ func TestRunServiceRun(t *testing.T) {
 			t.Fatalf("history = %+v, want a single greet entry", recent)
 		}
 
-		// The template used a stored variable, so use should also be recorded against the active
-		// variable profile.
+		// The command and variable profiles are both the default profile, so even though the template used a
+		// stored variable, use should only be recorded once - against the command's profile.
 		if len(h.spyProfile.recordUseCalls) != 1 {
 			t.Fatalf("ProfileRepository.RecordUse called %d times, want 1", len(h.spyProfile.recordUseCalls))
 		}
+		if h.spyProfile.recordUseCalls[0] != cmd.ProfileID {
+			t.Fatalf("ProfileRepository.RecordUse called with id %d, want command profile id %d", h.spyProfile.recordUseCalls[0], cmd.ProfileID)
+		}
+		profile, err := h.profileRepo.GetByID(cmd.ProfileID)
+		if err != nil {
+			t.Fatalf("GetByID() error = %v", err)
+		}
+		if profile.LastUsed == nil {
+			t.Fatal("command profile LastUsed = nil, want set")
+		}
 	})
 
-	t.Run("runtime-supplied variable does not record profile use", func(t *testing.T) {
+	t.Run("runtime-supplied variable records only command profile use", func(t *testing.T) {
 		h := setupRunServiceTest(t, false, false)
-		mustCreateRunServiceCommand(t, h.cmdRepo, repository.CommandCreateConfig{Alias: "greet", Template: "echo hello <name>"})
+		cmd := mustCreateRunServiceCommand(t, h.cmdRepo, repository.CommandCreateConfig{Alias: "greet", Template: "echo hello <name>"})
 
 		_, err := h.svc.Run("greet", RuntimeOverrides{Capture: boolPtr(true)}, map[string]string{"name": "runtime-world"}, nil)
 		if err != nil {
 			t.Fatalf("Run() error = %v", err)
 		}
-		if len(h.spyProfile.recordUseCalls) != 0 {
-			t.Fatalf("ProfileRepository.RecordUse called %d times, want 0 (variable came from runtimeVars)", len(h.spyProfile.recordUseCalls))
+		if len(h.spyProfile.recordUseCalls) != 1 {
+			t.Fatalf("ProfileRepository.RecordUse called %d times, want 1 (command profile only; variable came from runtimeVars)", len(h.spyProfile.recordUseCalls))
+		}
+		if h.spyProfile.recordUseCalls[0] != cmd.ProfileID {
+			t.Fatalf("ProfileRepository.RecordUse called with id %d, want command profile id %d", h.spyProfile.recordUseCalls[0], cmd.ProfileID)
+		}
+	})
+
+	t.Run("records use against the named command profile", func(t *testing.T) {
+		h := setupRunServiceTest(t, false, false)
+		other := mustCreateRunServiceProfile(t, h.profileRepo, "other")
+		mustCreateRunServiceCommand(t, h.cmdRepo, repository.CommandCreateConfig{Alias: "greet", Template: "echo hi", ProfileID: &other.ID})
+
+		if _, err := h.svc.Run("greet", RuntimeOverrides{Capture: boolPtr(true)}, nil, strPtr("other")); err != nil {
+			t.Fatalf("Run() error = %v", err)
+		}
+		if len(h.spyProfile.recordUseCalls) != 1 || h.spyProfile.recordUseCalls[0] != other.ID {
+			t.Fatalf("ProfileRepository.RecordUse calls = %v, want [%d]", h.spyProfile.recordUseCalls, other.ID)
+		}
+		updated, err := h.profileRepo.GetByID(other.ID)
+		if err != nil {
+			t.Fatalf("GetByID() error = %v", err)
+		}
+		if updated.LastUsed == nil {
+			t.Fatal("named profile LastUsed = nil, want set")
+		}
+	})
+
+	t.Run("records both profiles when command and variable profiles differ", func(t *testing.T) {
+		h := setupRunServiceTest(t, false, false)
+		defaultProfile := mustGetRunServiceDefaultProfile(t, h.profileRepo)
+		other := mustCreateRunServiceProfile(t, h.profileRepo, "other")
+		// Variable lives in the active variable profile (default); command lives in "other".
+		mustCreateRunServiceVariable(t, h.varRepo, repository.VariableCreateConfig{Name: "name", Value: "world"})
+		mustCreateRunServiceCommand(t, h.cmdRepo, repository.CommandCreateConfig{Alias: "greet", Template: "echo hello <name>", ProfileID: &other.ID})
+
+		if _, err := h.svc.Run("greet", RuntimeOverrides{Capture: boolPtr(true)}, nil, strPtr("other")); err != nil {
+			t.Fatalf("Run() error = %v", err)
+		}
+		calls := h.spyProfile.recordUseCalls
+		if len(calls) != 2 || calls[0] != other.ID || calls[1] != defaultProfile.ID {
+			t.Fatalf("ProfileRepository.RecordUse calls = %v, want [%d %d] (command profile, then variable profile)", calls, other.ID, defaultProfile.ID)
 		}
 	})
 
@@ -819,6 +900,16 @@ func TestRunServiceRun(t *testing.T) {
 
 		if _, err := h.svc.Run("greet", RuntimeOverrides{Capture: boolPtr(true)}, nil, nil); err != nil {
 			t.Fatalf("Run() error = %v, want nil (RecordUse failures must only be logged)", err)
+		}
+	})
+
+	t.Run("profile use failure is logged but does not fail Run", func(t *testing.T) {
+		h := setupRunServiceTest(t, false, false)
+		mustCreateRunServiceCommand(t, h.cmdRepo, repository.CommandCreateConfig{Alias: "greet", Template: "echo hi"})
+		h.spyProfile.recordUseErr = errors.New("boom")
+
+		if _, err := h.svc.Run("greet", RuntimeOverrides{Capture: boolPtr(true)}, nil, nil); err != nil {
+			t.Fatalf("Run() error = %v, want nil (profile RecordUse failures must only be logged)", err)
 		}
 	})
 
