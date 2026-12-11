@@ -49,7 +49,7 @@ func editTagInteractive(
 ) (services.UpdateTagConfig, bool, error) {
 	tag, err := service.GetTag(args.CurrentName)
 	if err != nil {
-		return services.UpdateTagConfig{}, false, fmt.Errorf("getting command: %w", err)
+		return services.UpdateTagConfig{}, false, fmt.Errorf("getting tag: %w", err)
 	}
 
 	original := tagToEditable(*tag)
