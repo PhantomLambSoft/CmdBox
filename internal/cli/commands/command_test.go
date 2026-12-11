@@ -109,10 +109,8 @@ func TestCmdUpdateCmd_Flags(t *testing.T) {
 	assertFlag(t, f, "clear-env", "", "bool", "false")
 	assertFlag(t, f, "timeout", "", "int", "0")
 	assertFlag(t, f, "clear-timeout", "", "bool", "false")
-	assertFlag(t, f, "set", "", "string", "")
 	assertFlag(t, f, "edit", "", "bool", "false")
 	assertFlag(t, f, "external", "e", "bool", "false")
-	assertFlag(t, f, "edit-fields", "", "string", "")
 	assertFlag(t, f, "profile", "p", "string", "")
 }
 
@@ -322,34 +320,6 @@ func TestRunCmdGet_ForwardsAliasAndProfile(t *testing.T) {
 	assert.NoError(t, runCmdGet(cmd, []string{"myalias"}))
 	assert.Equal(t, "myalias", gotAlias)
 	assert.Equal(t, "work", gotProfile)
-}
-
-func TestRunCmdUpdate_EditFieldsRequiresEditFlag(t *testing.T) {
-	stubHandlerCall(t, &callRunUpdateCmd, func(args handlers.UpdateCmdArgs) error {
-		t.Fatal("handler should not be called when validation fails")
-		return nil
-	})
-
-	cmd := freshCmdWithFlagsOf(cmdUpdateCmd)
-	require.NoError(t, cmd.Flags().Set("edit-fields", "template"))
-	err := runCmdUpdate(cmd, []string{"myalias"})
-	assert.EqualError(t, err, "--edit-fields can only be used with --edit")
-}
-
-func TestRunCmdUpdate_EditFieldsWithEditFlagIsAllowed(t *testing.T) {
-	var got handlers.UpdateCmdArgs
-	stubHandlerCall(t, &callRunUpdateCmd, func(args handlers.UpdateCmdArgs) error {
-		got = args
-		return nil
-	})
-
-	cmd := freshCmdWithFlagsOf(cmdUpdateCmd)
-	require.NoError(t, cmd.Flags().Set("edit", "true"))
-	require.NoError(t, cmd.Flags().Set("edit-fields", "template"))
-	err := runCmdUpdate(cmd, []string{"myalias"})
-	assert.NoError(t, err)
-	assert.True(t, got.EditMode)
-	assert.Equal(t, "template", got.EditFields)
 }
 
 func TestRunCmdUpdate_HappyPath(t *testing.T) {

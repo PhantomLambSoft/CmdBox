@@ -46,9 +46,7 @@ type UpdateCmdArgs struct {
 	Timeout        int
 	HasTimeout     bool
 	ClearTimeout   bool
-	SetPairs       string
 	EditMode       bool
-	EditFields     string
 	Profile        string
 	External       bool
 }
@@ -56,8 +54,7 @@ type UpdateCmdArgs struct {
 func (a UpdateCmdArgs) hasFieldFlags() bool {
 	return a.NewAlias != "" || a.HasTemplate || a.HasDescription ||
 		a.HasCwd || a.ClearCwd || a.HasShell || a.ClearShell ||
-		a.HasEnv || a.ClearEnv || a.HasTimeout || a.ClearTimeout ||
-		a.SetPairs != ""
+		a.HasEnv || a.ClearEnv || a.HasTimeout || a.ClearTimeout
 }
 
 func (a UpdateCmdArgs) toUpdateConfig() (services.UpdateCommandConfig, error) {

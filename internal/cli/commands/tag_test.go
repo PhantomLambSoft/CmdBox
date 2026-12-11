@@ -75,10 +75,8 @@ func TestTagUpdateCmd_Flags(t *testing.T) {
 	f := tagUpdateCmd.Flags()
 	assertFlag(t, f, "description", "", "string", "")
 	assertFlag(t, f, "name", "", "string", "")
-	assertFlag(t, f, "set", "", "string", "")
 	assertFlag(t, f, "edit", "", "bool", "false")
 	assertFlag(t, f, "external", "e", "bool", "false")
-	assertFlag(t, f, "edit-fields", "", "string", "")
 }
 
 func TestTagListCmd_Flags(t *testing.T) {
@@ -229,33 +227,6 @@ func TestRunTagGet_ForwardsName(t *testing.T) {
 	cmd := freshCmdWithFlagsOf(tagGetCmd)
 	assert.NoError(t, runTagGet(cmd, []string{"name"}))
 	assert.Equal(t, "name", gotName)
-}
-
-func TestRunTagUpdate_EditFieldsRequiresEditFlag(t *testing.T) {
-	stubHandlerCall(t, &callRunUpdateTag, func(args handlers.UpdateTagArgs) error {
-		t.Fatal("handler should not be called when validation fails")
-		return nil
-	})
-
-	cmd := freshCmdWithFlagsOf(tagUpdateCmd)
-	require.NoError(t, cmd.Flags().Set("edit-fields", "description"))
-	err := runTagUpdate(cmd, []string{"name"})
-	assert.EqualError(t, err, "--edit-fields can only be used with --edit")
-}
-
-func TestRunTagUpdate_EditFieldsWithEditFlagIsAllowed(t *testing.T) {
-	var got handlers.UpdateTagArgs
-	stubHandlerCall(t, &callRunUpdateTag, func(args handlers.UpdateTagArgs) error {
-		got = args
-		return nil
-	})
-
-	cmd := freshCmdWithFlagsOf(tagUpdateCmd)
-	require.NoError(t, cmd.Flags().Set("edit", "true"))
-	require.NoError(t, cmd.Flags().Set("edit-fields", "description"))
-	assert.NoError(t, runTagUpdate(cmd, []string{"name"}))
-	assert.True(t, got.EditMode)
-	assert.Equal(t, "description", got.EditFields)
 }
 
 func TestRunTagUpdate_HappyPath(t *testing.T) {

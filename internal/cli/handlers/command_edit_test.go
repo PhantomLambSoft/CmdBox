@@ -382,7 +382,6 @@ func TestRunUpdateCmd_FieldFlagsSkipEditorEvenInTerminal(t *testing.T) {
 		"clear-env":     {ClearEnv: true},
 		"timeout":       {HasTimeout: true, Timeout: 5},
 		"clear-timeout": {ClearTimeout: true},
-		"set":           {SetPairs: "template=x"},
 	}
 	for name, args := range cases {
 		t.Run(name, func(t *testing.T) {

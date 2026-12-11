@@ -24,9 +24,7 @@ type UpdateVarArgs struct {
 	NewName     string
 	NewValue    string
 	HasValue    bool
-	SetPairs    string // raw "key=value,key=value" - parsed in handler function
 	EditMode    bool
-	EditFields  string
 	Profile     string
 	External    bool
 }

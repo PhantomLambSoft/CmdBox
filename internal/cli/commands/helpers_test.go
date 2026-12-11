@@ -80,16 +80,6 @@ func TestGetEditMode(t *testing.T) {
 	assert.True(t, getEditMode(cmd))
 }
 
-func TestGetEditFields(t *testing.T) {
-	cmd := newTestCmd()
-	cmd.Flags().String("edit-fields", "", "")
-
-	assert.Equal(t, "", getEditFields(cmd))
-
-	assert.NoError(t, cmd.Flags().Set("edit-fields", "name,value"))
-	assert.Equal(t, "name,value", getEditFields(cmd))
-}
-
 func TestGetTags(t *testing.T) {
 	cmd := newTestCmd()
 	cmd.Flags().StringSlice("tag", nil, "")

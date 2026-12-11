@@ -36,11 +36,6 @@ func getEditMode(cmd *cobra.Command) bool {
 	return editMode
 }
 
-func getEditFields(cmd *cobra.Command) string {
-	editFields, _ := cmd.Flags().GetString("edit-fields")
-	return editFields
-}
-
 func getTags(cmd *cobra.Command) []string {
 	tags, _ := cmd.Flags().GetStringSlice("tag")
 	return tags

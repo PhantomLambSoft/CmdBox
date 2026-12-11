@@ -1,8 +1,6 @@
 package commands
 
 import (
-	"fmt"
-
 	"github.com/PhantomLambSoft/CmdBox/internal/cli/handlers"
 	"github.com/spf13/cobra"
 )
@@ -106,9 +104,7 @@ func init() {
 
 	profileUpdateCmd.Flags().String("description", "", "New description")
 	profileUpdateCmd.Flags().String("name", "", "New name (rename)")
-	profileUpdateCmd.Flags().String("set", "", "Comma-separated key=value pairs")
 	profileUpdateCmd.Flags().BoolP("edit", "", false, "Interactively edit current fields")
-	profileUpdateCmd.Flags().String("edit-fields", "", "Restrict --edit to these fields")
 	profileUpdateCmd.Flags().BoolP("external", "e", false, "Edit profile in default text editor")
 
 	profileListCmd.Flags().String("order", "", "Field to order by")
@@ -168,18 +164,11 @@ func runProfileGet(cmd *cobra.Command, args []string) error {
 
 func runProfileUpdate(cmd *cobra.Command, args []string) error {
 	editMode := getEditMode(cmd)
-	editFields := getEditFields(cmd)
-
-	if editFields != "" && !editMode {
-		return fmt.Errorf("--edit-fields can only be used with --edit")
-	}
 
 	raw := handlers.UpdateProfileArgs{
 		CurrentName: args[0],
 		NewName:     getStringFlag(cmd, "name"),
-		SetPairs:    getStringFlag(cmd, "set"),
 		EditMode:    editMode,
-		EditFields:  editFields,
 		External:    getBoolFlag(cmd, "external"),
 	}
 	if cmd.Flags().Changed("description") {

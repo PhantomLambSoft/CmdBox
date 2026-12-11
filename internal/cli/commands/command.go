@@ -1,8 +1,6 @@
 package commands
 
 import (
-	"fmt"
-
 	"github.com/PhantomLambSoft/CmdBox/internal/cli/handlers"
 	"github.com/spf13/cobra"
 )
@@ -112,9 +110,7 @@ func init() {
 	cmdUpdateCmd.Flags().Bool("clear-env", false, "Clear stored environment variables")
 	cmdUpdateCmd.Flags().Int("timeout", 0, "New timeout")
 	cmdUpdateCmd.Flags().Bool("clear-timeout", false, "Clear the stored timeout")
-	cmdUpdateCmd.Flags().String("set", "", "Comma-separated key=value pairs")
 	cmdUpdateCmd.Flags().BoolP("edit", "", false, "Interactively edit current fields")
-	cmdUpdateCmd.Flags().String("edit-fields", "", "Restrict --edit to these fields")
 	cmdUpdateCmd.Flags().BoolP("external", "e", false, "Edit command in default text editor")
 	cmdUpdateCmd.Flags().StringP("profile", "p", "", "Profile to look in")
 
@@ -212,17 +208,10 @@ func runCmdGet(cmd *cobra.Command, args []string) error {
 
 func runCmdUpdate(cmd *cobra.Command, args []string) error {
 	editMode := getEditMode(cmd)
-	editFields := getEditFields(cmd)
-
-	if editFields != "" && !editMode {
-		return fmt.Errorf("--edit-fields can only be used with --edit")
-	}
 
 	raw := handlers.UpdateCmdArgs{
 		CurrentAlias: args[0],
 		EditMode:     editMode,
-		EditFields:   editFields,
-		SetPairs:     getStringFlag(cmd, "set"),
 		Profile:      getProfile(cmd),
 		External:     getBoolFlag(cmd, "external"),
 	}

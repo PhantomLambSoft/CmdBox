@@ -89,10 +89,8 @@ func TestVarUpdateCmd_Flags(t *testing.T) {
 	f := varUpdateCmd.Flags()
 	assertFlag(t, f, "value", "", "string", "")
 	assertFlag(t, f, "name", "", "string", "")
-	assertFlag(t, f, "set", "", "string", "")
 	assertFlag(t, f, "edit", "", "bool", "false")
 	assertFlag(t, f, "external", "e", "bool", "false")
-	assertFlag(t, f, "edit-fields", "", "string", "")
 	assertFlag(t, f, "profile", "p", "string", "")
 }
 

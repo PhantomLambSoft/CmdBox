@@ -23,9 +23,7 @@ type UpdateProfileArgs struct {
 	NewName        string
 	Description    string
 	HasDescription bool
-	SetPairs       string
 	EditMode       bool
-	EditFields     string
 	External       bool
 }
 

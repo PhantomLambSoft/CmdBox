@@ -105,10 +105,8 @@ func TestProfileUpdateCmd_Flags(t *testing.T) {
 	f := profileUpdateCmd.Flags()
 	assertFlag(t, f, "description", "", "string", "")
 	assertFlag(t, f, "name", "", "string", "")
-	assertFlag(t, f, "set", "", "string", "")
 	assertFlag(t, f, "edit", "", "bool", "false")
 	assertFlag(t, f, "external", "e", "bool", "false")
-	assertFlag(t, f, "edit-fields", "", "string", "")
 }
 
 func TestProfileListCmd_Flags(t *testing.T) {
@@ -199,18 +197,6 @@ func TestRunProfileGet_ForwardsName(t *testing.T) {
 	cmd := freshCmdWithFlagsOf(profileGetCmd)
 	assert.NoError(t, runProfileGet(cmd, []string{"myprofile"}))
 	assert.Equal(t, "myprofile", gotName)
-}
-
-func TestRunProfileUpdate_EditFieldsRequiresEditFlag(t *testing.T) {
-	stubHandlerCall(t, &callRunUpdateProfile, func(args handlers.UpdateProfileArgs) error {
-		t.Fatal("handler should not be called when validation fails")
-		return nil
-	})
-
-	cmd := freshCmdWithFlagsOf(profileUpdateCmd)
-	require.NoError(t, cmd.Flags().Set("edit-fields", "description"))
-	err := runProfileUpdate(cmd, []string{"myprofile"})
-	assert.EqualError(t, err, "--edit-fields can only be used with --edit")
 }
 
 func TestRunProfileUpdate_HappyPath(t *testing.T) {
