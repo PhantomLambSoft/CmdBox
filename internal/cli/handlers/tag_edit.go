@@ -11,6 +11,7 @@ import (
 	"github.com/PhantomLambSoft/CmdBox/internal/services"
 )
 
+// editableTag is the TOML shape a tag takes while open in an editor.
 type editableTag struct {
 	Name        string `toml:"name"`
 	Description string `toml:"description"`

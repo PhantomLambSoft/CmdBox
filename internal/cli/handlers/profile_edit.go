@@ -11,6 +11,7 @@ import (
 	"github.com/PhantomLambSoft/CmdBox/internal/services"
 )
 
+// editableProfile is the TOML shape a profile takes while open in an editor.
 type editableProfile struct {
 	Name        string `toml:"name"`
 	Description string `toml:"description"`

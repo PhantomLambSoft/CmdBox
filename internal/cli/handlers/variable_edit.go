@@ -11,6 +11,7 @@ import (
 	"github.com/PhantomLambSoft/CmdBox/internal/services"
 )
 
+// editableVariable is the TOML shape a variable takes while open in an editor.
 type editableVariable struct {
 	Name  string `toml:"name"`
 	Value string `toml:"value"`
