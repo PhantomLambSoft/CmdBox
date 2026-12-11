@@ -60,7 +60,7 @@ var profileStatusCmd = &cobra.Command{
 var profileSwitchCmd = &cobra.Command{
 	Use:     "switch <name>",
 	Aliases: []string{"set"},
-	Short:   "Switch the active profile",
+	Short:   "Switch the active profile for command, variable, and settings",
 	Args:    cobra.ExactArgs(1),
 	RunE:    runProfileSwitch,
 }
