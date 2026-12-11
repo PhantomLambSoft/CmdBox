@@ -34,8 +34,9 @@ func editableToTag(original, edited editableTag) (services.UpdateTagConfig, erro
 		cfg.NewName = &name
 	}
 
+	description := strings.TrimSpace(edited.Description)
 	if edited.Description != original.Description {
-		cfg.Description = &edited.Description
+		cfg.Description = &description
 	}
 
 	return cfg, nil
