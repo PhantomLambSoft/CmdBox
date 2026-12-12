@@ -18,7 +18,7 @@ func TestCmdCmd_Metadata(t *testing.T) {
 
 func TestCmdCmd_Subcommands_Wired(t *testing.T) {
 	want := []*cobra.Command{
-		cmdAddCmd, cmdGetCmd, cmdUpdateCmd, cmdListCmd, cmdSearchCmd, cmdDeleteCmd, cmdTagCmd, cmdUntagCmd,
+		cmdAddCmd, cmdGetCmd, cmdUpdateCmd, cmdListCmd, cmdSearchCmd, cmdDeleteCmd, cmdMoveCmd, cmdCopyCmd, cmdTagCmd, cmdUntagCmd,
 	}
 	for _, c := range want {
 		assert.Contains(t, cmdCmd.Commands(), c, "expected %s to be a child of cmdCmd", c.Name())
@@ -477,4 +477,167 @@ func TestRunCmdUpdate_EditFlagHasNoShorthand(t *testing.T) {
 	require.NoError(t, runCmdUpdate(cmd, []string{"myalias"}))
 	assert.True(t, got.EditMode)
 	assert.True(t, got.External)
+}
+
+// --- move / copy ---
+
+func TestCmdMoveCmd_Args(t *testing.T) {
+	assert.Error(t, cmdMoveCmd.ValidateArgs([]string{}))
+	assert.NoError(t, cmdMoveCmd.ValidateArgs([]string{"alias"}))
+	assert.NoError(t, cmdMoveCmd.ValidateArgs([]string{"alias", "target"}))
+	assert.NoError(t, cmdMoveCmd.ValidateArgs([]string{"alias", "target", "from"}))
+	assert.Error(t, cmdMoveCmd.ValidateArgs([]string{"alias", "target", "from", "extra"}))
+}
+
+func TestCmdCopyCmd_Args(t *testing.T) {
+	assert.Error(t, cmdCopyCmd.ValidateArgs([]string{}))
+	assert.NoError(t, cmdCopyCmd.ValidateArgs([]string{"alias"}))
+	assert.NoError(t, cmdCopyCmd.ValidateArgs([]string{"alias", "target"}))
+	assert.NoError(t, cmdCopyCmd.ValidateArgs([]string{"alias", "target", "from"}))
+	assert.Error(t, cmdCopyCmd.ValidateArgs([]string{"alias", "target", "from", "extra"}))
+}
+
+func TestCmdMoveCmd_Flags(t *testing.T) {
+	f := cmdMoveCmd.Flags()
+	assertFlag(t, f, "target", "t", "string", "")
+	assertFlag(t, f, "from", "f", "string", "")
+}
+
+func TestCmdCopyCmd_Flags(t *testing.T) {
+	f := cmdCopyCmd.Flags()
+	assertFlag(t, f, "target", "t", "string", "")
+	assertFlag(t, f, "from", "f", "string", "")
+	assertFlag(t, f, "new-alias", "n", "string", "")
+}
+
+func TestRunCmdMove_ResolvesTargetAndSource(t *testing.T) {
+	tests := []struct {
+		name  string
+		args  []string
+		flags map[string]string
+		want  handlers.MoveCmdArgs
+	}{
+		{
+			name: "alias only",
+			args: []string{"build"},
+			want: handlers.MoveCmdArgs{Alias: "build"},
+		},
+		{
+			name:  "alias only with flags",
+			args:  []string{"build"},
+			flags: map[string]string{"target": "flag-target", "from": "flag-from"},
+			want:  handlers.MoveCmdArgs{Alias: "build", TargetProfileName: "flag-target", ProfileName: "flag-from"},
+		},
+		{
+			name: "positional target",
+			args: []string{"build", "arg-target"},
+			want: handlers.MoveCmdArgs{Alias: "build", TargetProfileName: "arg-target"},
+		},
+		{
+			name:  "positional target with from flag",
+			args:  []string{"build", "arg-target"},
+			flags: map[string]string{"from": "flag-from"},
+			want:  handlers.MoveCmdArgs{Alias: "build", TargetProfileName: "arg-target", ProfileName: "flag-from"},
+		},
+		{
+			name: "positional target and source",
+			args: []string{"build", "arg-target", "arg-from"},
+			want: handlers.MoveCmdArgs{Alias: "build", TargetProfileName: "arg-target", ProfileName: "arg-from"},
+		},
+		{
+			name:  "positionals win over flags",
+			args:  []string{"build", "arg-target", "arg-from"},
+			flags: map[string]string{"target": "flag-target", "from": "flag-from"},
+			want:  handlers.MoveCmdArgs{Alias: "build", TargetProfileName: "arg-target", ProfileName: "arg-from"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got handlers.MoveCmdArgs
+			stubHandlerCall(t, &callRunMoveCmd, func(args handlers.MoveCmdArgs) error {
+				got = args
+				return nil
+			})
+
+			cmd := freshCmdWithFlagsOf(cmdMoveCmd)
+			for k, v := range tt.flags {
+				require.NoError(t, cmd.Flags().Set(k, v))
+			}
+			require.NoError(t, runCmdMove(cmd, tt.args))
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestRunCmdCopy_ResolvesTargetSourceAndNewAlias(t *testing.T) {
+	tests := []struct {
+		name  string
+		args  []string
+		flags map[string]string
+		want  handlers.CopyCmdArgs
+	}{
+		{
+			name: "alias only",
+			args: []string{"build"},
+			want: handlers.CopyCmdArgs{Alias: "build"},
+		},
+		{
+			name:  "alias only with flags",
+			args:  []string{"build"},
+			flags: map[string]string{"target": "flag-target", "from": "flag-from", "new-alias": "build-copy"},
+			want:  handlers.CopyCmdArgs{Alias: "build", TargetProfileName: "flag-target", ProfileName: "flag-from", NewAlias: "build-copy"},
+		},
+		{
+			name: "positional target",
+			args: []string{"build", "arg-target"},
+			want: handlers.CopyCmdArgs{Alias: "build", TargetProfileName: "arg-target"},
+		},
+		{
+			name:  "positional target with from flag",
+			args:  []string{"build", "arg-target"},
+			flags: map[string]string{"from": "flag-from"},
+			want:  handlers.CopyCmdArgs{Alias: "build", TargetProfileName: "arg-target", ProfileName: "flag-from"},
+		},
+		{
+			name: "positional target and source",
+			args: []string{"build", "arg-target", "arg-from"},
+			want: handlers.CopyCmdArgs{Alias: "build", TargetProfileName: "arg-target", ProfileName: "arg-from"},
+		},
+		{
+			name:  "positionals win over flags, new-alias still read from flag",
+			args:  []string{"build", "arg-target", "arg-from"},
+			flags: map[string]string{"target": "flag-target", "from": "flag-from", "new-alias": "build-copy"},
+			want:  handlers.CopyCmdArgs{Alias: "build", TargetProfileName: "arg-target", ProfileName: "arg-from", NewAlias: "build-copy"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got handlers.CopyCmdArgs
+			stubHandlerCall(t, &callRunCopyCmd, func(args handlers.CopyCmdArgs) error {
+				got = args
+				return nil
+			})
+
+			cmd := freshCmdWithFlagsOf(cmdCopyCmd)
+			for k, v := range tt.flags {
+				require.NoError(t, cmd.Flags().Set(k, v))
+			}
+			require.NoError(t, runCmdCopy(cmd, tt.args))
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestRunCmdMove_PropagatesHandlerError(t *testing.T) {
+	stubHandlerCall(t, &callRunMoveCmd, func(handlers.MoveCmdArgs) error { return errors.New("boom") })
+	err := runCmdMove(freshCmdWithFlagsOf(cmdMoveCmd), []string{"build", "work"})
+	assert.EqualError(t, err, "boom")
+}
+
+func TestRunCmdCopy_PropagatesHandlerError(t *testing.T) {
+	stubHandlerCall(t, &callRunCopyCmd, func(handlers.CopyCmdArgs) error { return errors.New("boom") })
+	err := runCmdCopy(freshCmdWithFlagsOf(cmdCopyCmd), []string{"build", "work"})
+	assert.EqualError(t, err, "boom")
 }

@@ -329,12 +329,7 @@ func (s *commandService) CopyCommand(
 		return nil, ErrNoTargetProfile
 	}
 
-	sourceProfile, err := s.resolveProfile(profileName)
-	if err != nil {
-		return nil, fmt.Errorf("resolving source profile: %w", err)
-	}
-
-	cmd, err := s.commandRepo.GetByAlias(alias, &sourceProfile.ID)
+	cmd, err := s.GetCommandWithTags(alias, profileName)
 	if err != nil {
 		return nil, fmt.Errorf("getting command by alias: %w", err)
 	}
@@ -353,6 +348,11 @@ func (s *commandService) CopyCommand(
 		return nil, fmt.Errorf("parsing env: %w", err)
 	}
 
+	var tags = make([]string, len(cmd.Tags))
+	for i, tag := range cmd.Tags {
+		tags[i] = tag.Name
+	}
+
 	input := CreateCommandConfig{
 		Alias:       resolvedAlias,
 		Template:    cmd.Template,
@@ -362,6 +362,7 @@ func (s *commandService) CopyCommand(
 		Env:         parsedEnv,
 		Timeout:     cmd.Timeout,
 		ProfileName: targetProfileName,
+		Tags:        tags,
 	}
 
 	newCmd, err := s.CreateCommand(input)

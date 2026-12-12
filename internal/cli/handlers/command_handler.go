@@ -106,6 +106,19 @@ type DeleteCmdArgs struct {
 	Profile string
 }
 
+type MoveCmdArgs struct {
+	Alias             string
+	TargetProfileName string
+	ProfileName       string
+}
+
+type CopyCmdArgs struct {
+	Alias             string
+	NewAlias          string
+	TargetProfileName string
+	ProfileName       string
+}
+
 type TagCmdArgs struct {
 	TagParams
 	Alias string
@@ -314,6 +327,56 @@ func RunDeleteCmd(args DeleteCmdArgs) error {
 	}
 
 	console.Print(presenters.RenderCommandDeleted(*cmd, console.Palette()))
+	return nil
+}
+
+func RunMoveCmd(args MoveCmdArgs) error {
+	commandService, err := container.GetCommandService()
+	if err != nil {
+		return fmt.Errorf("getting command service: %w", err)
+	}
+	console, err := container.GetConsole()
+	if err != nil {
+		return fmt.Errorf("getting console: %w", err)
+	}
+
+	if args.TargetProfileName == "" {
+		console.Error("You must specify a target profile")
+		return nil
+	}
+
+	currentProfileName := stringOrNil(args.ProfileName)
+
+	command, err := commandService.MoveCommand(args.Alias, &args.TargetProfileName, currentProfileName)
+	if err != nil {
+		return fmt.Errorf("moving command: %w", err)
+	}
+	console.Print(presenters.RenderCommandMoved(*command, console.Palette()))
+	return nil
+}
+
+func RunCopyCmd(args CopyCmdArgs) error {
+	commandService, err := container.GetCommandService()
+	if err != nil {
+		return fmt.Errorf("getting command service: %w", err)
+	}
+	console, err := container.GetConsole()
+	if err != nil {
+		return fmt.Errorf("getting console: %w", err)
+	}
+
+	if args.TargetProfileName == "" {
+		console.Error("You must specify a target profile")
+		return nil
+	}
+
+	currentProfileName := stringOrNil(args.ProfileName)
+
+	command, err := commandService.CopyCommand(args.Alias, &args.TargetProfileName, stringOrNil(args.NewAlias), currentProfileName)
+	if err != nil {
+		return fmt.Errorf("copying command: %w", err)
+	}
+	console.Print(presenters.RenderCommandCopied(*command, console.Palette()))
 	return nil
 }
 

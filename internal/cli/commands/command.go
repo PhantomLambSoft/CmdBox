@@ -56,6 +56,20 @@ var cmdDeleteCmd = &cobra.Command{
 	RunE:    runCmdDelete,
 }
 
+var cmdMoveCmd = &cobra.Command{
+	Use:   "move <alias>",
+	Short: "Move a command to another profile",
+	Args:  cobra.RangeArgs(1, 3),
+	RunE:  runCmdMove,
+}
+
+var cmdCopyCmd = &cobra.Command{
+	Use:   "copy <alias>",
+	Short: "Copy a command to another profile",
+	Args:  cobra.RangeArgs(1, 3),
+	RunE:  runCmdCopy,
+}
+
 var cmdTagCmd = &cobra.Command{
 	Use:   "tag <alias> <tag>...",
 	Short: "Tag a command with one or more tags",
@@ -80,6 +94,8 @@ var (
 	callRunListCmd   = handlers.RunListCmd
 	callRunSearchCmd = handlers.RunSearchCmd
 	callRunDeleteCmd = handlers.RunDeleteCmd
+	callRunMoveCmd   = handlers.RunMoveCmd
+	callRunCopyCmd   = handlers.RunCopyCmd
 	callRunTagCmd    = handlers.RunTagCmd
 	callRunUntagCmd  = handlers.RunUntagCmd
 )
@@ -137,6 +153,14 @@ func init() {
 	cmdSearchCmd.MarkFlagsMutuallyExclusive("page", "no-page")
 
 	cmdDeleteCmd.Flags().StringP("profile", "p", "", "Profile to delete from")
+
+	cmdMoveCmd.Flags().StringP("target", "t", "", "Target to move to")
+	cmdMoveCmd.Flags().StringP("from", "f", "", "Profile to move from (defaults to current)")
+
+	cmdCopyCmd.Flags().StringP("target", "t", "", "Target to copy to")
+	cmdCopyCmd.Flags().StringP("from", "f", "", "Profile to copy from (defaults to current)")
+	cmdCopyCmd.Flags().StringP("new-alias", "n", "", "New alias")
+
 	cmdTagCmd.Flags().StringP("profile", "p", "", "Profile to look in")
 	cmdUntagCmd.Flags().StringP("profile", "p", "", "Profile to look in")
 
@@ -147,6 +171,8 @@ func init() {
 		cmdListCmd,
 		cmdSearchCmd,
 		cmdDeleteCmd,
+		cmdMoveCmd,
+		cmdCopyCmd,
 		cmdTagCmd,
 		cmdUntagCmd,
 	)
@@ -295,6 +321,80 @@ func runCmdDelete(cmd *cobra.Command, args []string) error {
 		Alias:   args[0],
 		Profile: getProfile(cmd),
 	})
+}
+
+func runCmdMove(cmd *cobra.Command, args []string) error {
+	var err error
+	var targetProfile string
+	if len(args) > 1 {
+		targetProfile = args[1]
+	}
+
+	if targetProfile == "" {
+		targetProfile, err = cmd.Flags().GetString("target")
+		if err != nil {
+			return err
+		}
+	}
+
+	var profileName string
+	if len(args) > 2 {
+		profileName = args[2]
+	}
+	if profileName == "" {
+		profileName, err = cmd.Flags().GetString("from")
+		if err != nil {
+			return err
+		}
+	}
+
+	raw := handlers.MoveCmdArgs{
+		Alias:             args[0],
+		TargetProfileName: targetProfile,
+		ProfileName:       profileName,
+	}
+
+	return callRunMoveCmd(raw)
+}
+
+func runCmdCopy(cmd *cobra.Command, args []string) error {
+	var err error
+	var targetProfile string
+	if len(args) > 1 {
+		targetProfile = args[1]
+	}
+
+	if targetProfile == "" {
+		targetProfile, err = cmd.Flags().GetString("target")
+		if err != nil {
+			return err
+		}
+	}
+
+	var profileName string
+	if len(args) > 2 {
+		profileName = args[2]
+	}
+	if profileName == "" {
+		profileName, err = cmd.Flags().GetString("from")
+		if err != nil {
+			return err
+		}
+	}
+
+	newAlias, err := cmd.Flags().GetString("new-alias")
+	if err != nil {
+		return err
+	}
+
+	raw := handlers.CopyCmdArgs{
+		Alias:             args[0],
+		NewAlias:          newAlias,
+		ProfileName:       profileName,
+		TargetProfileName: targetProfile,
+	}
+
+	return callRunCopyCmd(raw)
 }
 
 func runCmdAttachTags(cmd *cobra.Command, args []string) error {

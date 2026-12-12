@@ -78,6 +78,21 @@ type fakeCommandService struct {
 	// default so existing tests that never call it keep seeing "not found".
 	orNilCmd *models.Command
 	orNilErr error
+
+	moveCalled  bool
+	moveAlias   string
+	moveTarget  *string
+	moveProfile *string
+	moveCmd     *models.Command
+	moveErr     error
+
+	copyCalled   bool
+	copyAlias    string
+	copyTarget   *string
+	copyNewAlias *string
+	copyProfile  *string
+	copyCmd      *models.Command
+	copyErr      error
 }
 
 func (f *fakeCommandService) CreateCommand(input services.CreateCommandConfig) (*models.Command, error) {
@@ -150,11 +165,20 @@ func (f *fakeCommandService) SearchCommands(query string, fields []string, limit
 }
 
 func (f *fakeCommandService) MoveCommand(alias string, targetProfileName, profileName *string) (*models.Command, error) {
-	return nil, nil
+	f.moveCalled = true
+	f.moveAlias = alias
+	f.moveTarget = targetProfileName
+	f.moveProfile = profileName
+	return f.moveCmd, f.moveErr
 }
 
 func (f *fakeCommandService) CopyCommand(alias string, targetProfileName, newAlias, profileName *string) (*models.Command, error) {
-	return nil, nil
+	f.copyCalled = true
+	f.copyAlias = alias
+	f.copyTarget = targetProfileName
+	f.copyNewAlias = newAlias
+	f.copyProfile = profileName
+	return f.copyCmd, f.copyErr
 }
 
 // testSettingsService builds a real *settings.Service backed by a file path that does not exist,
@@ -747,6 +771,162 @@ func TestRunDeleteCmd_DeleteFails(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "deleting command")
 	assert.Contains(t, err.Error(), "locked")
+}
+
+// --- RunMoveCmd ---
+
+func TestRunMoveCmd_Success(t *testing.T) {
+	fake := &fakeCommandService{moveCmd: &models.Command{Alias: "build"}}
+	withFakeContainer(t, fake, nil)
+
+	out := captureStdout(t, func() {
+		err := RunMoveCmd(MoveCmdArgs{Alias: "build", TargetProfileName: "work", ProfileName: "home"})
+		require.NoError(t, err)
+	})
+
+	assert.True(t, fake.moveCalled)
+	assert.Equal(t, "build", fake.moveAlias)
+	require.NotNil(t, fake.moveTarget)
+	assert.Equal(t, "work", *fake.moveTarget)
+	require.NotNil(t, fake.moveProfile)
+	assert.Equal(t, "home", *fake.moveProfile)
+	assert.Contains(t, out, "build")
+	assert.Contains(t, out, "moved")
+}
+
+// An empty source profile must reach the service as nil so it falls back to the active profile,
+// rather than as a pointer to "" (which would be looked up as a profile literally named "").
+func TestRunMoveCmd_EmptySourceProfilePassesNil(t *testing.T) {
+	fake := &fakeCommandService{moveCmd: &models.Command{Alias: "build"}}
+	withFakeContainer(t, fake, nil)
+
+	captureStdout(t, func() {
+		require.NoError(t, RunMoveCmd(MoveCmdArgs{Alias: "build", TargetProfileName: "work"}))
+	})
+
+	assert.True(t, fake.moveCalled)
+	assert.Nil(t, fake.moveProfile)
+}
+
+func TestRunMoveCmd_RendersReturnedCommand(t *testing.T) {
+	fake := &fakeCommandService{moveCmd: &models.Command{Alias: "returned-alias"}}
+	withFakeContainer(t, fake, nil)
+
+	out := captureStdout(t, func() {
+		require.NoError(t, RunMoveCmd(MoveCmdArgs{Alias: "build", TargetProfileName: "work"}))
+	})
+
+	assert.Contains(t, out, "returned-alias")
+}
+
+func TestRunMoveCmd_MissingTarget_DoesNotCallService(t *testing.T) {
+	fake := &fakeCommandService{}
+	withFakeContainer(t, fake, nil)
+
+	err := RunMoveCmd(MoveCmdArgs{Alias: "build"})
+	require.NoError(t, err)
+	assert.False(t, fake.moveCalled, "move should not be attempted without a target profile")
+}
+
+func TestRunMoveCmd_ServiceError(t *testing.T) {
+	fake := &fakeCommandService{moveErr: errors.New("no such profile")}
+	withFakeContainer(t, fake, nil)
+
+	err := RunMoveCmd(MoveCmdArgs{Alias: "build", TargetProfileName: "work"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "moving command")
+	assert.Contains(t, err.Error(), "no such profile")
+}
+
+func TestRunMoveCmd_CommandServiceUnavailable(t *testing.T) {
+	withFakeContainer(t, nil, errors.New("svc boom"))
+
+	err := RunMoveCmd(MoveCmdArgs{Alias: "build", TargetProfileName: "work"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "getting command service")
+}
+
+func TestRunMoveCmd_ConsoleUnavailable(t *testing.T) {
+	fake := &fakeCommandService{}
+	withFailingConsole(t, fake)
+
+	err := RunMoveCmd(MoveCmdArgs{Alias: "build", TargetProfileName: "work"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "getting console")
+	assert.False(t, fake.moveCalled)
+}
+
+// --- RunCopyCmd ---
+
+func TestRunCopyCmd_Success(t *testing.T) {
+	fake := &fakeCommandService{copyCmd: &models.Command{Alias: "build-copy"}}
+	withFakeContainer(t, fake, nil)
+
+	out := captureStdout(t, func() {
+		err := RunCopyCmd(CopyCmdArgs{Alias: "build", NewAlias: "build-copy", TargetProfileName: "work", ProfileName: "home"})
+		require.NoError(t, err)
+	})
+
+	assert.True(t, fake.copyCalled)
+	assert.Equal(t, "build", fake.copyAlias)
+	require.NotNil(t, fake.copyTarget)
+	assert.Equal(t, "work", *fake.copyTarget)
+	require.NotNil(t, fake.copyNewAlias)
+	assert.Equal(t, "build-copy", *fake.copyNewAlias)
+	require.NotNil(t, fake.copyProfile)
+	assert.Equal(t, "home", *fake.copyProfile)
+	assert.Contains(t, out, "build-copy")
+	assert.Contains(t, out, "copied")
+}
+
+func TestRunCopyCmd_EmptyOptionalFieldsPassNil(t *testing.T) {
+	fake := &fakeCommandService{copyCmd: &models.Command{Alias: "build"}}
+	withFakeContainer(t, fake, nil)
+
+	captureStdout(t, func() {
+		require.NoError(t, RunCopyCmd(CopyCmdArgs{Alias: "build", TargetProfileName: "work"}))
+	})
+
+	assert.True(t, fake.copyCalled)
+	assert.Nil(t, fake.copyNewAlias)
+	assert.Nil(t, fake.copyProfile)
+}
+
+func TestRunCopyCmd_MissingTarget_DoesNotCallService(t *testing.T) {
+	fake := &fakeCommandService{}
+	withFakeContainer(t, fake, nil)
+
+	err := RunCopyCmd(CopyCmdArgs{Alias: "build", NewAlias: "build-copy"})
+	require.NoError(t, err)
+	assert.False(t, fake.copyCalled, "copy should not be attempted without a target profile")
+}
+
+func TestRunCopyCmd_ServiceError(t *testing.T) {
+	fake := &fakeCommandService{copyErr: errors.New("alias conflict")}
+	withFakeContainer(t, fake, nil)
+
+	err := RunCopyCmd(CopyCmdArgs{Alias: "build", TargetProfileName: "work"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "copying command")
+	assert.Contains(t, err.Error(), "alias conflict")
+}
+
+func TestRunCopyCmd_CommandServiceUnavailable(t *testing.T) {
+	withFakeContainer(t, nil, errors.New("svc boom"))
+
+	err := RunCopyCmd(CopyCmdArgs{Alias: "build", TargetProfileName: "work"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "getting command service")
+}
+
+func TestRunCopyCmd_ConsoleUnavailable(t *testing.T) {
+	fake := &fakeCommandService{}
+	withFailingConsole(t, fake)
+
+	err := RunCopyCmd(CopyCmdArgs{Alias: "build", TargetProfileName: "work"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "getting console")
+	assert.False(t, fake.copyCalled)
 }
 
 // --- RunTagCmd ---

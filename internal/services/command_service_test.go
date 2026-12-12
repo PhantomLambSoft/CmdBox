@@ -724,6 +724,25 @@ func TestCommandServiceMoveCommand(t *testing.T) {
 			t.Fatalf("MoveCommand() error = %v, want ErrUnknownAlias", err)
 		}
 	})
+
+	t.Run("moves from an explicit source profile", func(t *testing.T) {
+		svc, _, _, _, db := setupCommandServiceTest(t)
+		mustCreateServiceProfile(t, db, "source-profile")
+		target := mustCreateServiceProfile(t, db, "target-profile")
+		mustCreateServiceCommand(t, svc, CreateCommandConfig{Alias: "build", Template: "echo hi", ProfileName: strPtr("source-profile")})
+
+		moved, err := svc.MoveCommand("build", strPtr("target-profile"), strPtr("source-profile"))
+		if err != nil {
+			t.Fatalf("MoveCommand() error = %v", err)
+		}
+		if moved.ProfileID != target.ID {
+			t.Fatalf("ProfileID = %d, want %d", moved.ProfileID, target.ID)
+		}
+
+		if _, err := svc.GetCommand("build", strPtr("source-profile")); !errors.Is(err, repository.ErrUnknownAlias) {
+			t.Fatalf("GetCommand(source) after move error = %v, want ErrUnknownAlias", err)
+		}
+	})
 }
 
 // --- CopyCommand ---
@@ -854,6 +873,73 @@ func TestCommandServiceCopyCommand(t *testing.T) {
 		_, err := svc.CopyCommand("build", strPtr("target-profile"), nil, nil)
 		if !errors.Is(err, repository.ErrAliasConflict) {
 			t.Fatalf("CopyCommand() error = %v, want ErrAliasConflict", err)
+		}
+	})
+
+	t.Run("copies tags onto the new command", func(t *testing.T) {
+		svc, _, tagRepo, _, db := setupCommandServiceTest(t)
+		mustCreateServiceProfile(t, db, "target-profile")
+		mustCreateServiceTag(t, tagRepo, "ci")
+		mustCreateServiceTag(t, tagRepo, "deploy")
+		mustCreateServiceCommand(t, svc, CreateCommandConfig{Alias: "build", Template: "echo hi", Tags: []string{"ci", "deploy"}})
+
+		if _, err := svc.CopyCommand("build", strPtr("target-profile"), nil, nil); err != nil {
+			t.Fatalf("CopyCommand() error = %v", err)
+		}
+
+		copied, err := svc.GetCommandWithTags("build", strPtr("target-profile"))
+		if err != nil {
+			t.Fatalf("GetCommandWithTags(copy) error = %v", err)
+		}
+		got := map[string]bool{}
+		for _, tag := range copied.Tags {
+			got[tag.Name] = true
+		}
+		if len(copied.Tags) != 2 || !got["ci"] || !got["deploy"] {
+			t.Fatalf("copied tags = %v, want [ci deploy]", copied.Tags)
+		}
+
+		original, err := svc.GetCommandWithTags("build", nil)
+		if err != nil {
+			t.Fatalf("GetCommandWithTags(original) error = %v", err)
+		}
+		if len(original.Tags) != 2 {
+			t.Fatalf("original tags = %v, want 2 tags left untouched", original.Tags)
+		}
+	})
+
+	t.Run("copies untagged command without tags", func(t *testing.T) {
+		svc, _, _, _, db := setupCommandServiceTest(t)
+		mustCreateServiceProfile(t, db, "target-profile")
+		mustCreateServiceCommand(t, svc, CreateCommandConfig{Alias: "build", Template: "echo hi"})
+
+		if _, err := svc.CopyCommand("build", strPtr("target-profile"), nil, nil); err != nil {
+			t.Fatalf("CopyCommand() error = %v", err)
+		}
+		copied, err := svc.GetCommandWithTags("build", strPtr("target-profile"))
+		if err != nil {
+			t.Fatalf("GetCommandWithTags(copy) error = %v", err)
+		}
+		if len(copied.Tags) != 0 {
+			t.Fatalf("copied tags = %v, want none", copied.Tags)
+		}
+	})
+
+	t.Run("copies from an explicit source profile", func(t *testing.T) {
+		svc, _, _, _, db := setupCommandServiceTest(t)
+		mustCreateServiceProfile(t, db, "source-profile")
+		target := mustCreateServiceProfile(t, db, "target-profile")
+		mustCreateServiceCommand(t, svc, CreateCommandConfig{Alias: "build", Template: "echo source", ProfileName: strPtr("source-profile")})
+
+		copied, err := svc.CopyCommand("build", strPtr("target-profile"), nil, strPtr("source-profile"))
+		if err != nil {
+			t.Fatalf("CopyCommand() error = %v", err)
+		}
+		if copied.ProfileID != target.ID {
+			t.Fatalf("ProfileID = %d, want %d", copied.ProfileID, target.ID)
+		}
+		if copied.Template != "echo source" {
+			t.Fatalf("Template = %q, want %q", copied.Template, "echo source")
 		}
 	})
 }
