@@ -324,17 +324,13 @@ func runCmdDelete(cmd *cobra.Command, args []string) error {
 }
 
 func runCmdMove(cmd *cobra.Command, args []string) error {
-	var err error
 	var targetProfile string
 	if len(args) > 1 {
 		targetProfile = args[1]
 	}
 
 	if targetProfile == "" {
-		targetProfile, err = cmd.Flags().GetString("target")
-		if err != nil {
-			return err
-		}
+		targetProfile, _ = cmd.Flags().GetString("target")
 	}
 
 	var profileName string
@@ -342,10 +338,7 @@ func runCmdMove(cmd *cobra.Command, args []string) error {
 		profileName = args[2]
 	}
 	if profileName == "" {
-		profileName, err = cmd.Flags().GetString("from")
-		if err != nil {
-			return err
-		}
+		profileName, _ = cmd.Flags().GetString("from")
 	}
 
 	raw := handlers.MoveCmdArgs{
@@ -358,17 +351,13 @@ func runCmdMove(cmd *cobra.Command, args []string) error {
 }
 
 func runCmdCopy(cmd *cobra.Command, args []string) error {
-	var err error
 	var targetProfile string
 	if len(args) > 1 {
 		targetProfile = args[1]
 	}
 
 	if targetProfile == "" {
-		targetProfile, err = cmd.Flags().GetString("target")
-		if err != nil {
-			return err
-		}
+		targetProfile, _ = cmd.Flags().GetString("target")
 	}
 
 	var profileName string
@@ -376,10 +365,7 @@ func runCmdCopy(cmd *cobra.Command, args []string) error {
 		profileName = args[2]
 	}
 	if profileName == "" {
-		profileName, err = cmd.Flags().GetString("from")
-		if err != nil {
-			return err
-		}
+		profileName, _ = cmd.Flags().GetString("from")
 	}
 
 	newAlias, err := cmd.Flags().GetString("new-alias")
