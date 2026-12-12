@@ -56,6 +56,20 @@ var varDeleteCmd = &cobra.Command{
 	RunE:    runVarDelete,
 }
 
+var varMoveCmd = &cobra.Command{
+	Use:   "move <name>",
+	Short: "Move a variable to another profile",
+	Args:  cobra.RangeArgs(1, 3),
+	RunE:  runVarMove,
+}
+
+var varCopyCmd = &cobra.Command{
+	Use:   "copy <name>",
+	Short: "Copy a variable to another profile",
+	Args:  cobra.RangeArgs(1, 3),
+	RunE:  runVarCopy,
+}
+
 var varAttachTagCmd = &cobra.Command{
 	Use:   "tag <name> <tag>...",
 	Short: "Tag a variable with one or more tags",
@@ -81,6 +95,8 @@ var (
 	callRunListVar   = handlers.RunListVar
 	callRunSearchVar = handlers.RunSearchVar
 	callRunDeleteVar = handlers.RunDeleteVar
+	callRunMoveVar   = handlers.RunMoveVar
+	callRunCopyVar   = handlers.RunCopyVar
 	callRunTagVar    = handlers.RunTagVar
 	callRunUntagVar  = handlers.RunUntagVar
 )
@@ -114,6 +130,13 @@ func init() {
 
 	varDeleteCmd.Flags().StringP("profile", "p", "", "Profile to delete from")
 
+	varMoveCmd.Flags().StringP("target", "t", "", "Target to move to")
+	varMoveCmd.Flags().StringP("from", "f", "", "Profile to move from (defaults to current)")
+
+	varCopyCmd.Flags().StringP("target", "t", "", "Target to copy to")
+	varCopyCmd.Flags().StringP("from", "f", "", "Profile to copy from (defaults to current)")
+	varCopyCmd.Flags().StringP("new-name", "n", "", "New name")
+
 	varAttachTagCmd.Flags().StringP("profile", "p", "", "Profile to look in")
 	varDetachTagCmd.Flags().StringP("profile", "p", "", "Profile to look in")
 
@@ -124,6 +147,8 @@ func init() {
 		varListCmd,
 		varSearchCmd,
 		varDeleteCmd,
+		varMoveCmd,
+		varCopyCmd,
 		varAttachTagCmd,
 		varDetachTagCmd,
 	)
@@ -213,6 +238,63 @@ func runVarSearch(cmd *cobra.Command, args []string) error {
 func runVarDelete(cmd *cobra.Command, args []string) error {
 	profile := getProfile(cmd)
 	return callRunDeleteVar(handlers.DeleteVarArgs{Name: args[0], Profile: profile})
+}
+
+func runVarMove(cmd *cobra.Command, args []string) error {
+	var targetProfile string
+	if len(args) > 1 {
+		targetProfile = args[1]
+	}
+
+	if targetProfile == "" {
+		targetProfile, _ = cmd.Flags().GetString("target")
+	}
+
+	var profileName string
+	if len(args) > 2 {
+		profileName = args[2]
+	}
+	if profileName == "" {
+		profileName, _ = cmd.Flags().GetString("from")
+	}
+
+	raw := handlers.MoveVarArgs{
+		Name:              args[0],
+		TargetProfileName: targetProfile,
+		ProfileName:       profileName,
+	}
+
+	return callRunMoveVar(raw)
+}
+
+func runVarCopy(cmd *cobra.Command, args []string) error {
+	var targetProfile string
+	if len(args) > 1 {
+		targetProfile = args[1]
+	}
+
+	if targetProfile == "" {
+		targetProfile, _ = cmd.Flags().GetString("target")
+	}
+
+	var profileName string
+	if len(args) > 2 {
+		profileName = args[2]
+	}
+	if profileName == "" {
+		profileName, _ = cmd.Flags().GetString("from")
+	}
+
+	newName, _ := cmd.Flags().GetString("new-name")
+
+	raw := handlers.CopyVarArgs{
+		Name:              args[0],
+		TargetProfileName: targetProfile,
+		ProfileName:       profileName,
+		NewName:           newName,
+	}
+
+	return callRunCopyVar(raw)
 }
 
 func runVarAttachTags(cmd *cobra.Command, args []string) error {

@@ -18,7 +18,7 @@ func TestVarCmd_Metadata(t *testing.T) {
 
 func TestVarCmd_Subcommands_Wired(t *testing.T) {
 	want := []*cobra.Command{
-		varAddCmd, varGetCmd, varUpdateCmd, varListCmd, varSearchCmd, varDeleteCmd, varAttachTagCmd, varDetachTagCmd,
+		varAddCmd, varGetCmd, varUpdateCmd, varListCmd, varSearchCmd, varDeleteCmd, varMoveCmd, varCopyCmd, varAttachTagCmd, varDetachTagCmd,
 	}
 	for _, c := range want {
 		assert.Contains(t, varCmd.Commands(), c, "expected %s to be a child of varCmd", c.Name())
@@ -317,4 +317,170 @@ func TestRunVarUpdate_EditFlagHasNoShorthand(t *testing.T) {
 	require.NoError(t, runVarUpdate(cmd, []string{"name"}))
 	assert.True(t, got.EditMode)
 	assert.True(t, got.External)
+}
+
+// --- move / copy ---
+
+func TestVarMoveCmd_Args(t *testing.T) {
+	assert.Error(t, varMoveCmd.ValidateArgs([]string{}))
+	assert.NoError(t, varMoveCmd.ValidateArgs([]string{"name"}))
+	assert.NoError(t, varMoveCmd.ValidateArgs([]string{"name", "target"}))
+	assert.NoError(t, varMoveCmd.ValidateArgs([]string{"name", "target", "from"}))
+	assert.Error(t, varMoveCmd.ValidateArgs([]string{"name", "target", "from", "extra"}))
+}
+
+func TestVarCopyCmd_Args(t *testing.T) {
+	assert.Error(t, varCopyCmd.ValidateArgs([]string{}))
+	assert.NoError(t, varCopyCmd.ValidateArgs([]string{"name"}))
+	assert.NoError(t, varCopyCmd.ValidateArgs([]string{"name", "target"}))
+	assert.NoError(t, varCopyCmd.ValidateArgs([]string{"name", "target", "from"}))
+	assert.Error(t, varCopyCmd.ValidateArgs([]string{"name", "target", "from", "extra"}))
+}
+
+func TestVarMoveCmd_Flags(t *testing.T) {
+	f := varMoveCmd.Flags()
+	assertFlag(t, f, "target", "t", "string", "")
+	assertFlag(t, f, "from", "f", "string", "")
+}
+
+func TestVarCopyCmd_Flags(t *testing.T) {
+	f := varCopyCmd.Flags()
+	assertFlag(t, f, "target", "t", "string", "")
+	assertFlag(t, f, "from", "f", "string", "")
+	assertFlag(t, f, "new-name", "n", "string", "")
+}
+
+func TestRunVarMove_ResolvesTargetAndSource(t *testing.T) {
+	tests := []struct {
+		name  string
+		args  []string
+		flags map[string]string
+		want  handlers.MoveVarArgs
+	}{
+		{
+			name: "name only",
+			args: []string{"host"},
+			want: handlers.MoveVarArgs{Name: "host"},
+		},
+		{
+			name:  "name only with flags",
+			args:  []string{"host"},
+			flags: map[string]string{"target": "flag-target", "from": "flag-from"},
+			want:  handlers.MoveVarArgs{Name: "host", TargetProfileName: "flag-target", ProfileName: "flag-from"},
+		},
+		{
+			name: "positional target",
+			args: []string{"host", "arg-target"},
+			want: handlers.MoveVarArgs{Name: "host", TargetProfileName: "arg-target"},
+		},
+		{
+			name:  "positional target with from flag",
+			args:  []string{"host", "arg-target"},
+			flags: map[string]string{"from": "flag-from"},
+			want:  handlers.MoveVarArgs{Name: "host", TargetProfileName: "arg-target", ProfileName: "flag-from"},
+		},
+		{
+			name: "positional target and source",
+			args: []string{"host", "arg-target", "arg-from"},
+			want: handlers.MoveVarArgs{Name: "host", TargetProfileName: "arg-target", ProfileName: "arg-from"},
+		},
+		{
+			name:  "positionals win over flags",
+			args:  []string{"host", "arg-target", "arg-from"},
+			flags: map[string]string{"target": "flag-target", "from": "flag-from"},
+			want:  handlers.MoveVarArgs{Name: "host", TargetProfileName: "arg-target", ProfileName: "arg-from"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got handlers.MoveVarArgs
+			stubHandlerCall(t, &callRunMoveVar, func(args handlers.MoveVarArgs) error {
+				got = args
+				return nil
+			})
+
+			cmd := freshCmdWithFlagsOf(varMoveCmd)
+			for k, v := range tt.flags {
+				require.NoError(t, cmd.Flags().Set(k, v))
+			}
+			require.NoError(t, runVarMove(cmd, tt.args))
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// Runs against a fresh copy of varCopyCmd's registered flags, so a mismatch between the flag
+// name registered in init() and the name runVarCopy reads (GetString errors are discarded)
+// shows up as NewName coming through empty.
+func TestRunVarCopy_ResolvesTargetSourceAndNewName(t *testing.T) {
+	tests := []struct {
+		name  string
+		args  []string
+		flags map[string]string
+		want  handlers.CopyVarArgs
+	}{
+		{
+			name: "name only",
+			args: []string{"host"},
+			want: handlers.CopyVarArgs{Name: "host"},
+		},
+		{
+			name:  "name only with flags",
+			args:  []string{"host"},
+			flags: map[string]string{"target": "flag-target", "from": "flag-from", "new-name": "host-copy"},
+			want:  handlers.CopyVarArgs{Name: "host", TargetProfileName: "flag-target", ProfileName: "flag-from", NewName: "host-copy"},
+		},
+		{
+			name: "positional target",
+			args: []string{"host", "arg-target"},
+			want: handlers.CopyVarArgs{Name: "host", TargetProfileName: "arg-target"},
+		},
+		{
+			name:  "positional target with from flag",
+			args:  []string{"host", "arg-target"},
+			flags: map[string]string{"from": "flag-from"},
+			want:  handlers.CopyVarArgs{Name: "host", TargetProfileName: "arg-target", ProfileName: "flag-from"},
+		},
+		{
+			name: "positional target and source",
+			args: []string{"host", "arg-target", "arg-from"},
+			want: handlers.CopyVarArgs{Name: "host", TargetProfileName: "arg-target", ProfileName: "arg-from"},
+		},
+		{
+			name:  "positionals win over flags, new-name still read from flag",
+			args:  []string{"host", "arg-target", "arg-from"},
+			flags: map[string]string{"target": "flag-target", "from": "flag-from", "new-name": "host-copy"},
+			want:  handlers.CopyVarArgs{Name: "host", TargetProfileName: "arg-target", ProfileName: "arg-from", NewName: "host-copy"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got handlers.CopyVarArgs
+			stubHandlerCall(t, &callRunCopyVar, func(args handlers.CopyVarArgs) error {
+				got = args
+				return nil
+			})
+
+			cmd := freshCmdWithFlagsOf(varCopyCmd)
+			for k, v := range tt.flags {
+				require.NoError(t, cmd.Flags().Set(k, v))
+			}
+			require.NoError(t, runVarCopy(cmd, tt.args))
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestRunVarMove_PropagatesHandlerError(t *testing.T) {
+	stubHandlerCall(t, &callRunMoveVar, func(handlers.MoveVarArgs) error { return errors.New("boom") })
+	err := runVarMove(freshCmdWithFlagsOf(varMoveCmd), []string{"host", "work"})
+	assert.EqualError(t, err, "boom")
+}
+
+func TestRunVarCopy_PropagatesHandlerError(t *testing.T) {
+	stubHandlerCall(t, &callRunCopyVar, func(handlers.CopyVarArgs) error { return errors.New("boom") })
+	err := runVarCopy(freshCmdWithFlagsOf(varCopyCmd), []string{"host", "work"})
+	assert.EqualError(t, err, "boom")
 }

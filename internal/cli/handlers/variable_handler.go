@@ -54,6 +54,19 @@ type DeleteVarArgs struct {
 	Profile string
 }
 
+type MoveVarArgs struct {
+	Name              string
+	TargetProfileName string
+	ProfileName       string
+}
+
+type CopyVarArgs struct {
+	Name              string
+	TargetProfileName string
+	ProfileName       string
+	NewName           string
+}
+
 type TagVarArgs struct {
 	TagParams
 	Name string
@@ -208,6 +221,56 @@ func RunDeleteVar(args DeleteVarArgs) error {
 		return fmt.Errorf("deleting variable: %w", err)
 	}
 	console.Print(presenters.RenderVariableDeleted(*variable, console.Palette()))
+	return nil
+}
+
+func RunMoveVar(args MoveVarArgs) error {
+	variableService, err := container.GetVariableService()
+	if err != nil {
+		return fmt.Errorf("getting variable service: %w", err)
+	}
+	console, err := container.GetConsole()
+	if err != nil {
+		return fmt.Errorf("getting console: %w", err)
+	}
+
+	if args.TargetProfileName == "" {
+		console.Error("You must specify a target profile")
+		return nil
+	}
+
+	currentProfileName := stringOrNil(args.ProfileName)
+
+	variable, err := variableService.MoveVariable(args.Name, &args.TargetProfileName, currentProfileName)
+	if err != nil {
+		return fmt.Errorf("moving variable: %w", err)
+	}
+	console.Print(presenters.RenderVariableMoved(*variable, console.Palette()))
+	return nil
+}
+
+func RunCopyVar(args CopyVarArgs) error {
+	variableService, err := container.GetVariableService()
+	if err != nil {
+		return fmt.Errorf("getting variable service: %w", err)
+	}
+	console, err := container.GetConsole()
+	if err != nil {
+		return fmt.Errorf("getting console: %w", err)
+	}
+
+	if args.TargetProfileName == "" {
+		console.Error("You must specify a target profile")
+		return nil
+	}
+
+	currentProfileName := stringOrNil(args.ProfileName)
+
+	variable, err := variableService.CopyVariable(args.Name, &args.TargetProfileName, stringOrNil(args.NewName), currentProfileName)
+	if err != nil {
+		return fmt.Errorf("copying variable: %w", err)
+	}
+	console.Print(presenters.RenderVariableCopied(*variable, console.Palette()))
 	return nil
 }
 

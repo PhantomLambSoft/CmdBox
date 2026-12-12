@@ -691,6 +691,25 @@ func TestVariableServiceMoveVariable(t *testing.T) {
 			t.Fatalf("MoveVariable() error = %v, want ErrUnKnownName", err)
 		}
 	})
+
+	t.Run("moves from an explicit source profile", func(t *testing.T) {
+		svc, _, _, _, db := setupVariableServiceTest(t)
+		mustCreateServiceProfile(t, db, "source-profile")
+		target := mustCreateServiceProfile(t, db, "target-profile")
+		mustCreateServiceVariable(t, svc, CreateVariableConfig{Name: "greeting", Value: "hello", ProfileName: strPtr("source-profile")})
+
+		moved, err := svc.MoveVariable("greeting", strPtr("target-profile"), strPtr("source-profile"))
+		if err != nil {
+			t.Fatalf("MoveVariable() error = %v", err)
+		}
+		if moved.ProfileID != target.ID {
+			t.Fatalf("ProfileID = %d, want %d", moved.ProfileID, target.ID)
+		}
+
+		if _, err := svc.GetVariable("greeting", strPtr("source-profile")); !errors.Is(err, repository.ErrUnKnownName) {
+			t.Fatalf("GetVariable(source) after move error = %v, want ErrUnKnownName", err)
+		}
+	})
 }
 
 // --- CopyVariable ---
@@ -776,6 +795,76 @@ func TestVariableServiceCopyVariable(t *testing.T) {
 		_, err := svc.CopyVariable("greeting", strPtr("target-profile"), nil, nil)
 		if !errors.Is(err, repository.ErrNameConflict) {
 			t.Fatalf("CopyVariable() error = %v, want ErrNameConflict", err)
+		}
+	})
+
+	t.Run("copies tags onto the new variable", func(t *testing.T) {
+		svc, _, tagRepo, _, db := setupVariableServiceTest(t)
+		mustCreateServiceProfile(t, db, "target-profile")
+		mustCreateServiceTag(t, tagRepo, "net")
+		mustCreateServiceTag(t, tagRepo, "prod")
+		mustCreateServiceVariable(t, svc, CreateVariableConfig{Name: "greeting", Value: "hello", Tags: []string{"net", "prod"}})
+
+		if _, err := svc.CopyVariable("greeting", strPtr("target-profile"), nil, nil); err != nil {
+			t.Fatalf("CopyVariable() error = %v", err)
+		}
+
+		copied, err := svc.GetVariableWithTags("greeting", strPtr("target-profile"))
+		if err != nil {
+			t.Fatalf("GetVariableWithTags(copy) error = %v", err)
+		}
+		got := map[string]bool{}
+		for _, tag := range copied.Tags {
+			got[tag.Name] = true
+		}
+		if len(copied.Tags) != 2 || !got["net"] || !got["prod"] {
+			t.Fatalf("copied tags = %v, want [net prod]", copied.Tags)
+		}
+
+		original, err := svc.GetVariableWithTags("greeting", nil)
+		if err != nil {
+			t.Fatalf("GetVariableWithTags(original) error = %v", err)
+		}
+		if len(original.Tags) != 2 {
+			t.Fatalf("original tags = %v, want 2 tags left untouched", original.Tags)
+		}
+	})
+
+	t.Run("copies untagged variable without tags", func(t *testing.T) {
+		svc, _, _, _, db := setupVariableServiceTest(t)
+		mustCreateServiceProfile(t, db, "target-profile")
+		mustCreateServiceVariable(t, svc, CreateVariableConfig{Name: "greeting", Value: "hello"})
+
+		if _, err := svc.CopyVariable("greeting", strPtr("target-profile"), nil, nil); err != nil {
+			t.Fatalf("CopyVariable() error = %v", err)
+		}
+		copied, err := svc.GetVariableWithTags("greeting", strPtr("target-profile"))
+		if err != nil {
+			t.Fatalf("GetVariableWithTags(copy) error = %v", err)
+		}
+		if len(copied.Tags) != 0 {
+			t.Fatalf("copied tags = %v, want none", copied.Tags)
+		}
+	})
+
+	t.Run("copies from an explicit source profile with a new name", func(t *testing.T) {
+		svc, _, _, _, db := setupVariableServiceTest(t)
+		mustCreateServiceProfile(t, db, "source-profile")
+		target := mustCreateServiceProfile(t, db, "target-profile")
+		mustCreateServiceVariable(t, svc, CreateVariableConfig{Name: "greeting", Value: "from-source", ProfileName: strPtr("source-profile")})
+
+		copied, err := svc.CopyVariable("greeting", strPtr("target-profile"), strPtr("greeting-copy"), strPtr("source-profile"))
+		if err != nil {
+			t.Fatalf("CopyVariable() error = %v", err)
+		}
+		if copied.ProfileID != target.ID {
+			t.Fatalf("ProfileID = %d, want %d", copied.ProfileID, target.ID)
+		}
+		if copied.Name != "greeting-copy" {
+			t.Fatalf("Name = %q, want %q", copied.Name, "greeting-copy")
+		}
+		if copied.Value != "from-source" {
+			t.Fatalf("Value = %q, want %q", copied.Value, "from-source")
 		}
 	})
 }

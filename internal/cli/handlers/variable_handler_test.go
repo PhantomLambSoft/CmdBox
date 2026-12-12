@@ -74,6 +74,21 @@ type fakeVariableService struct {
 	// default so existing tests that never call it keep seeing "not found".
 	orNilVar *models.Variable
 	orNilErr error
+
+	moveCalled  bool
+	moveName    string
+	moveTarget  *string
+	moveProfile *string
+	moveVar     *models.Variable
+	moveErr     error
+
+	copyCalled  bool
+	copyName    string
+	copyTarget  *string
+	copyNewName *string
+	copyProfile *string
+	copyVar     *models.Variable
+	copyErr     error
 }
 
 func (f *fakeVariableService) CreateVariable(input services.CreateVariableConfig) (*models.Variable, error) {
@@ -146,11 +161,20 @@ func (f *fakeVariableService) SearchVariables(query string, fields []string, lim
 }
 
 func (f *fakeVariableService) MoveVariable(name string, targetProfileName, profileName *string) (*models.Variable, error) {
-	return nil, nil
+	f.moveCalled = true
+	f.moveName = name
+	f.moveTarget = targetProfileName
+	f.moveProfile = profileName
+	return f.moveVar, f.moveErr
 }
 
 func (f *fakeVariableService) CopyVariable(name string, targetProfileName, newName, profileName *string) (*models.Variable, error) {
-	return nil, nil
+	f.copyCalled = true
+	f.copyName = name
+	f.copyTarget = targetProfileName
+	f.copyNewName = newName
+	f.copyProfile = profileName
+	return f.copyVar, f.copyErr
 }
 
 // withFakeVariableContainer swaps container.GetVariableService and container.GetConsole for the
@@ -481,6 +505,177 @@ func TestRunDeleteVar_DeleteFails(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "deleting variable")
 	assert.Contains(t, err.Error(), "locked")
+}
+
+// --- RunMoveVar ---
+
+func TestRunMoveVar_Success(t *testing.T) {
+	fake := &fakeVariableService{moveVar: &models.Variable{Name: "host"}}
+	withFakeVariableContainer(t, fake, nil)
+
+	out := captureStdout(t, func() {
+		err := RunMoveVar(MoveVarArgs{Name: "host", TargetProfileName: "work", ProfileName: "home"})
+		require.NoError(t, err)
+	})
+
+	assert.True(t, fake.moveCalled)
+	assert.Equal(t, "host", fake.moveName)
+	require.NotNil(t, fake.moveTarget)
+	assert.Equal(t, "work", *fake.moveTarget)
+	require.NotNil(t, fake.moveProfile)
+	assert.Equal(t, "home", *fake.moveProfile)
+	assert.Contains(t, out, "host")
+	assert.Contains(t, out, "moved")
+}
+
+// An empty source profile must reach the service as nil so it falls back to the active profile,
+// rather than as a pointer to "" (which would be looked up as a profile literally named "").
+func TestRunMoveVar_EmptySourceProfilePassesNil(t *testing.T) {
+	fake := &fakeVariableService{moveVar: &models.Variable{Name: "host"}}
+	withFakeVariableContainer(t, fake, nil)
+
+	captureStdout(t, func() {
+		require.NoError(t, RunMoveVar(MoveVarArgs{Name: "host", TargetProfileName: "work"}))
+	})
+
+	assert.True(t, fake.moveCalled)
+	assert.Nil(t, fake.moveProfile)
+}
+
+func TestRunMoveVar_RendersReturnedVariable(t *testing.T) {
+	fake := &fakeVariableService{moveVar: &models.Variable{Name: "returned-name"}}
+	withFakeVariableContainer(t, fake, nil)
+
+	out := captureStdout(t, func() {
+		require.NoError(t, RunMoveVar(MoveVarArgs{Name: "host", TargetProfileName: "work"}))
+	})
+
+	assert.Contains(t, out, "returned-name")
+}
+
+func TestRunMoveVar_MissingTarget_DoesNotCallService(t *testing.T) {
+	fake := &fakeVariableService{}
+	withFakeVariableContainer(t, fake, nil)
+
+	err := RunMoveVar(MoveVarArgs{Name: "host"})
+	require.NoError(t, err)
+	assert.False(t, fake.moveCalled, "move should not be attempted without a target profile")
+}
+
+func TestRunMoveVar_ServiceError(t *testing.T) {
+	fake := &fakeVariableService{moveErr: errors.New("no such profile")}
+	withFakeVariableContainer(t, fake, nil)
+
+	err := RunMoveVar(MoveVarArgs{Name: "host", TargetProfileName: "work"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "moving variable")
+	assert.Contains(t, err.Error(), "no such profile")
+}
+
+func TestRunMoveVar_VariableServiceUnavailable(t *testing.T) {
+	withFakeVariableContainer(t, nil, errors.New("svc boom"))
+
+	err := RunMoveVar(MoveVarArgs{Name: "host", TargetProfileName: "work"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "getting variable service")
+}
+
+func TestRunMoveVar_ConsoleUnavailable(t *testing.T) {
+	fake := &fakeVariableService{}
+	withFailingVariableConsole(t, fake)
+
+	err := RunMoveVar(MoveVarArgs{Name: "host", TargetProfileName: "work"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "getting console")
+	assert.False(t, fake.moveCalled)
+}
+
+// --- RunCopyVar ---
+
+// Every value is distinct so a swap between newName and profileName (both *string, so the
+// compiler can't catch it) shows up as a mismatch here.
+func TestRunCopyVar_Success(t *testing.T) {
+	fake := &fakeVariableService{copyVar: &models.Variable{Name: "host-copy"}}
+	withFakeVariableContainer(t, fake, nil)
+
+	out := captureStdout(t, func() {
+		err := RunCopyVar(CopyVarArgs{Name: "host", NewName: "host-copy", TargetProfileName: "work", ProfileName: "home"})
+		require.NoError(t, err)
+	})
+
+	assert.True(t, fake.copyCalled)
+	assert.Equal(t, "host", fake.copyName)
+	require.NotNil(t, fake.copyTarget)
+	assert.Equal(t, "work", *fake.copyTarget)
+	require.NotNil(t, fake.copyNewName)
+	assert.Equal(t, "host-copy", *fake.copyNewName)
+	require.NotNil(t, fake.copyProfile)
+	assert.Equal(t, "home", *fake.copyProfile)
+	assert.Contains(t, out, "host-copy")
+	assert.Contains(t, out, "copied")
+}
+
+func TestRunCopyVar_OnlyNewNameSet(t *testing.T) {
+	fake := &fakeVariableService{copyVar: &models.Variable{Name: "host-copy"}}
+	withFakeVariableContainer(t, fake, nil)
+
+	captureStdout(t, func() {
+		require.NoError(t, RunCopyVar(CopyVarArgs{Name: "host", NewName: "host-copy", TargetProfileName: "work"}))
+	})
+
+	require.NotNil(t, fake.copyNewName)
+	assert.Equal(t, "host-copy", *fake.copyNewName)
+	assert.Nil(t, fake.copyProfile)
+}
+
+func TestRunCopyVar_OnlySourceProfileSet(t *testing.T) {
+	fake := &fakeVariableService{copyVar: &models.Variable{Name: "host"}}
+	withFakeVariableContainer(t, fake, nil)
+
+	captureStdout(t, func() {
+		require.NoError(t, RunCopyVar(CopyVarArgs{Name: "host", TargetProfileName: "work", ProfileName: "home"}))
+	})
+
+	assert.Nil(t, fake.copyNewName)
+	require.NotNil(t, fake.copyProfile)
+	assert.Equal(t, "home", *fake.copyProfile)
+}
+
+func TestRunCopyVar_MissingTarget_DoesNotCallService(t *testing.T) {
+	fake := &fakeVariableService{}
+	withFakeVariableContainer(t, fake, nil)
+
+	err := RunCopyVar(CopyVarArgs{Name: "host", NewName: "host-copy"})
+	require.NoError(t, err)
+	assert.False(t, fake.copyCalled, "copy should not be attempted without a target profile")
+}
+
+func TestRunCopyVar_ServiceError(t *testing.T) {
+	fake := &fakeVariableService{copyErr: errors.New("name conflict")}
+	withFakeVariableContainer(t, fake, nil)
+
+	err := RunCopyVar(CopyVarArgs{Name: "host", TargetProfileName: "work"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "copying variable")
+	assert.Contains(t, err.Error(), "name conflict")
+}
+
+func TestRunCopyVar_VariableServiceUnavailable(t *testing.T) {
+	withFakeVariableContainer(t, nil, errors.New("svc boom"))
+
+	err := RunCopyVar(CopyVarArgs{Name: "host", TargetProfileName: "work"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "getting variable service")
+}
+
+func TestRunCopyVar_ConsoleUnavailable(t *testing.T) {
+	fake := &fakeVariableService{}
+	withFailingVariableConsole(t, fake)
+
+	err := RunCopyVar(CopyVarArgs{Name: "host", TargetProfileName: "work"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "getting console")
+	assert.False(t, fake.copyCalled)
 }
 
 // --- RunTagVar ---
