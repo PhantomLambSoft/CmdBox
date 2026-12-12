@@ -368,10 +368,7 @@ func runCmdCopy(cmd *cobra.Command, args []string) error {
 		profileName, _ = cmd.Flags().GetString("from")
 	}
 
-	newAlias, err := cmd.Flags().GetString("new-alias")
-	if err != nil {
-		return err
-	}
+	newAlias, _ := cmd.Flags().GetString("new-alias")
 
 	raw := handlers.CopyCmdArgs{
 		Alias:             args[0],
