@@ -288,12 +288,7 @@ func (s *variableService) CopyVariable(name string, targetProfileName, newName, 
 		return nil, ErrNoTargetProfile
 	}
 
-	sourceProfile, err := s.resolveProfile(profileName)
-	if err != nil {
-		return nil, fmt.Errorf("resolving source profile: %w", err)
-	}
-
-	variable, err := s.variableRepo.GetByName(name, &sourceProfile.ID)
+	variable, err := s.GetVariableWithTags(name, profileName)
 	if err != nil {
 		return nil, fmt.Errorf("getting variable by alias: %w", err)
 	}
@@ -303,10 +298,16 @@ func (s *variableService) CopyVariable(name string, targetProfileName, newName, 
 		resolvedName = *newName
 	}
 
+	var tags = make([]string, len(variable.Tags))
+	for i, tag := range variable.Tags {
+		tags[i] = tag.Name
+	}
+
 	input := CreateVariableConfig{
 		Name:        resolvedName,
 		Value:       variable.Value,
 		ProfileName: targetProfileName,
+		Tags:        tags,
 	}
 
 	newVar, err := s.CreateVariable(input)
