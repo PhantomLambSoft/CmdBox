@@ -271,7 +271,7 @@ func (s *variableService) MoveVariable(name string, targetProfileName, profileNa
 
 	variable, err := s.variableRepo.GetByName(name, &sourceProfile.ID)
 	if err != nil {
-		return nil, fmt.Errorf("getting variable by alias: %w", err)
+		return nil, fmt.Errorf("getting variable by name: %w", err)
 	}
 
 	input := repository.VariableUpdateConfig{ProfileID: &targetProfile.ID}
@@ -290,7 +290,7 @@ func (s *variableService) CopyVariable(name string, targetProfileName, newName, 
 
 	variable, err := s.GetVariableWithTags(name, profileName)
 	if err != nil {
-		return nil, fmt.Errorf("getting variable by alias: %w", err)
+		return nil, fmt.Errorf("getting variable by name: %w", err)
 	}
 
 	resolvedName := name
